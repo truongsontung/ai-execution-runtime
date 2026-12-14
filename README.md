@@ -1,6 +1,12 @@
 # AI Execution Runtime
 
+[![CI](https://github.com/truongsontung/ai-execution-runtime/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/truongsontung/ai-execution-runtime/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Platform: Linux](https://img.shields.io/badge/platform-Linux-blue.svg)](#run)
+
 **Give your AI a place to work — on your own computer or VPS.**
+
+**Bring your own machine. Bring your own ChatGPT account. Keep control of your code and infrastructure.**
 
 AI Execution Runtime is a self-hosted [Model Context Protocol (MCP)](https://modelcontextprotocol.io/)
 server that each user installs and runs on **their own computer or their own
@@ -59,6 +65,28 @@ YOUR OpenAI Secure MCP Tunnel  <── outbound HTTPS ──  YOUR tunnel-client
 ```
 
 ## Why use it?
+
+AI Execution Runtime is for developers and power users who want an AI assistant
+to do real work on a machine they control—not just describe commands in a chat.
+Connect your own ChatGPT account to your own Linux computer or VPS and let the
+assistant work through a permission-controlled MCP interface.
+
+**What makes it different**
+- **Self-hosted by design:** every user installs and operates their own instance.
+- **Your infrastructure stays yours:** source files, processes, credentials and
+  compute remain on your computer or VPS.
+- **No central execution service:** this project does not route your work through
+  the maintainer's server.
+- **You choose the access level:** read-only, workspace-write and explicitly
+  gated full-access modes.
+- **AI-client flexible:** MCP provides the integration boundary for compatible
+  clients; Codex CLI app-server supplies the local execution engine.
+
+If this project is useful, please **star the repository**, share it with other
+developers, and open an issue for bugs or feature ideas. Contributions and
+carefully scoped pull requests are welcome—see
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
 
 Most AI chat interfaces can explain how to perform a task, but cannot directly
 inspect or operate files and processes on a user's private machine. AI
@@ -372,7 +400,7 @@ serves as project/operator documentation.
 
 ## License
 
-No license has been selected yet. Until a license file is added, default
-copyright applies; public visibility does not grant permission to copy, modify
-or redistribute this code. Do not describe this repository as open source until
-the project owner selects and adds a license.
+This project is licensed under the [MIT License](LICENSE). You may use, copy,
+modify, merge, publish, distribute, sublicense and sell copies of the software,
+subject to the license conditions. The software is provided without warranty.
+
