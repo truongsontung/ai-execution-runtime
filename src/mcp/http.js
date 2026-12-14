@@ -1,5 +1,5 @@
 import express from 'express';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { isInitializeRequest, SUPPORTED_PROTOCOL_VERSIONS } from '@modelcontextprotocol/sdk/types.js';
 import { config } from '../config.js';
@@ -25,8 +25,27 @@ function resolveCreatedBy(req) {
   return typeof principal === 'string' && principal.trim() ? principal : null;
 }
 
+// Safe fingerprint of the presented bearer (length + truncated hash only,
+// never the credential) so auth rejections are diagnosable from logs alone:
+// distinguishes "no header arrived" from "a different token arrived".
+function bearerFingerprint(header) {
+  if (!header) return 'absent';
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  const credential = (match ? match[1] : header).trim();
+  const hash = createHash('sha256').update(credential).digest('hex').slice(0, 12);
+  if (match) return `bearer len=${credential.length} sha256_12=${hash}`;
+  // Non-Bearer Authorization: log only the scheme word (text before the first
+  // space, when present) plus length/hash — never the credential itself.
+  const space = credential.indexOf(' ');
+  const scheme = space > 0 ? credential.slice(0, space) : 'none';
+  return `non-bearer scheme=${scheme} len=${credential.length} sha256_12=${hash}`;
+}
+
 function requireBearer(req, res, next) {
   if (isAuthorizedBearer(req.headers.authorization || '', config)) return next();
+  logError(
+    `MCP auth rejected path=${req.path} method=${req.method} bearer=${bearerFingerprint(req.headers.authorization)} session=${req.headers['mcp-session-id'] || '-'}`
+  );
   res.set('WWW-Authenticate', 'Bearer realm="ai-execution-runtime"');
   res.status(401).json({
     jsonrpc: '2.0',

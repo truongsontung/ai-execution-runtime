@@ -71,6 +71,17 @@ Yes. `scripts/install.sh` prepares a Linux installation, creates a private
 Optional systemd user-service helpers are provided. Review `QUICKSTART.md` and
 `SECURITY.md` before connecting a remote client.
 
+## Why UNAUTHORIZED or Session terminated after a restart?
+
+`Session terminated` after a runtime restart is expected: MCP sessions are
+stateful and held in memory, so restarting ends them. Reconnect or start a
+new chat once both services are up again. `UNAUTHORIZED` from ChatGPT while
+local authenticated calls succeed usually means the tunnel is not delivering
+the local bearer header (missing `Bearer` scheme, static headers not applied
+in profile mode, or a competing connector-side Authorization header). Keep
+connector Authentication at None and see the Troubleshooting section in
+`README.md`; the server logs a safe fingerprint of rejected credentials.
+
 ## Can multiple users share one runtime?
 
 The runtime has tenant-scoped task visibility and token-to-tenant mappings.
@@ -80,6 +91,5 @@ identity limitations before multi-user deployment.
 
 ## Is the public repository open source?
 
-Not yet. A public GitHub repository without a license does not grant permission
-to copy, modify, redistribute or use the code. The project owner must select
-and add a license before describing the repository as open source.
+Yes. This project is licensed under the MIT License; see `LICENSE` for the
+full terms. The software is provided without warranty.

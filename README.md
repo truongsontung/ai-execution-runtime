@@ -230,6 +230,13 @@ Remove the unit without deleting your files or workspace with
 `scripts/uninstall-service.sh`. Enable user lingering only if the service must
 run without an interactive login.
 
+For a persistent tunnel client, `scripts/install-tunnel-service.sh` installs
+`ai-execution-runtime-tunnel.service` (after `scripts/setup-tunnel.sh` has
+created the profile). It waits for the MCP port, follows runtime restarts
+(`PartOf=`), and runs `scripts/run-tunnel.sh`, which derives the correct
+`Bearer` Authorization header from `.env` — see
+[QUICKSTART.md](QUICKSTART.md).
+
 Configuration via `.env` or environment variables (see `.env.example`): `MCP_PORT`, `WORKSPACE_ROOT`,
 `SANDBOX_DEFAULT`, `NETWORK_ACCESS`, `ALLOW_NETWORK_ACCESS`, `ALLOW_FULL_ACCESS`, `DEFAULT_TIMEOUT_MS`,
 `YIELD_MS`, `OUTPUT_LIMIT_BYTES`, `MCP_AUTH_TOKEN`, `UI_TOKEN`,
@@ -265,15 +272,65 @@ scripts/run-tunnel.sh
 ```
 
 In your ChatGPT account, add the remote MCP connection using the current
-custom MCP connection flow and select your own tunnel. `scripts/run-tunnel.sh`
-injects the local bearer token through `MCP_EXTRA_HEADERS`; do not configure a
-competing connector-side Authorization header. Product labels and tunnel
-availability may change. The tunnel client establishes an outbound connection;
-do not expose the local MCP listener to the public internet as a shortcut.
+custom MCP connection flow and select your own tunnel. Keep connector-side
+**Authentication = None / No authentication**. `scripts/run-tunnel.sh`
+injects the local bearer token through `MCP_EXTRA_HEADERS` (and
+`MCP_DISCOVERY_EXTRA_HEADERS`); do not configure a competing connector-side
+Authorization header, and never put the OpenAI runtime key into the connector.
+The ChatGPT account also needs the tunnel's workspace access (Read + Use).
+Product labels and tunnel availability may change. The tunnel client
+establishes an outbound connection; do not expose the local MCP listener to
+the public internet as a shortcut.
+
+If you run `tunnel-client` directly instead of `scripts/run-tunnel.sh` (for
+example under systemd), configure the same header in the profile YAML or the
+process environment. tunnel-client expands `env:`/`file:` references only as
+the **whole** header value, so the referenced variable must contain the full
+`Bearer <token>` value — pointing `Authorization` at the raw token sends it
+without the `Bearer` scheme and the server rejects it with `401`:
+
+```yaml
+mcp:
+  extra_headers:
+    Authorization: env:MCP_AUTHORIZATION_HEADER
+  discovery_extra_headers:
+    Authorization: env:MCP_AUTHORIZATION_HEADER
+```
+
+with `MCP_AUTHORIZATION_HEADER="Bearer <MCP_AUTH_TOKEN value>"` in the
+tunnel-client environment (for example via a systemd `EnvironmentFile`
+pointing at your private `.env`). `scripts/run-tunnel.sh` derives this
+variable automatically.
 
 Read [SECURITY.md](SECURITY.md) before connecting a remote client. MCP requests
 require a strong bearer token by default; query-string access tokens are not
 accepted.
+
+## Troubleshooting
+
+- **`MCP authentication is not configured` at startup / service crash-loops**:
+  the runtime found no strong `MCP_AUTH_TOKEN` (≥32 random bytes) and no
+  tenant tokens. Run `scripts/install.sh` to create `.env` with a generated
+  token (mode 600), or set the variable in the service environment.
+  `scripts/install-service.sh` loads `.env` via `EnvironmentFile`; a bare copy
+  of `.env.example` still has an empty token and will not start.
+- **ChatGPT reports `UNAUTHORIZED` / access refused while direct local calls
+  with the token succeed**: the browser token is fine and the tunnel hop is
+  not delivering it. The server log `MCP auth rejected … bearer=…` line shows
+  a safe fingerprint of what arrived: `absent` (tunnel static headers not
+  applied — use the YAML/`MCP_EXTRA_HEADERS` form above),
+  `non-bearer …` (header arrived without the `Bearer` scheme — point
+  `Authorization` at a variable holding the full `Bearer <token>` value), or
+  `bearer len=… sha256_12=…` that does not match your token (a competing
+  connector-side Authorization header overrides the tunnel's — set connector
+  Authentication to None). Compare fingerprints locally with
+  `printf %s "$MCP_AUTH_TOKEN" | sha256sum` (first 12 hex chars, token length).
+- **`Session terminated` after a restart**: expected. Sessions are stateful
+  and in-memory; a restart ends them. Verify both services are `active` and
+  the MCP port is listening, then reconnect or start a new chat. If the
+  runtime itself is down, check the journal for the first fatal line instead
+  of assuming a connector problem. A `server/discover … status=400` journal
+  line during ChatGPT connection setup is normal (fallback to `initialize`).
 
 ## Dashboard (MCP App UI)
 

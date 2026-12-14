@@ -44,9 +44,10 @@ The MCP listener binds to `127.0.0.1:3001` by default. Keep it on loopback when
 using a tunnel. The `.env` file is loaded automatically; shell/service
 environment variables take precedence over values in `.env`.
 
-## Optional systemd user service
+## Optional systemd user services
 
-From the repository directory:
+From the repository directory, install the runtime service (it loads the
+token from `.env` via `EnvironmentFile`):
 
 ```bash
 scripts/install-service.sh
@@ -59,6 +60,44 @@ Remove only the service unit (not your repository, workspace or data):
 ```bash
 scripts/uninstall-service.sh
 ```
+
+After the tunnel profile exists (next section), you can also run the tunnel
+client under systemd. It starts after the runtime, waits for the MCP port,
+follows runtime restarts (`PartOf=`), and launches `scripts/run-tunnel.sh`
+(which derives the `Bearer` Authorization header from `.env`):
+
+```bash
+scripts/install-tunnel-service.sh
+systemctl --user status ai-execution-runtime-tunnel
+journalctl --user -u ai-execution-runtime-tunnel -f
+```
+
+Verify the local MCP endpoint before connecting ChatGPT — unauthenticated
+requests must be rejected, and an `initialize` carrying the token from `.env`
+must succeed:
+
+```bash
+TOKEN="$(sed -n 's/^MCP_AUTH_TOKEN=//p' .env)"
+curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:3001/mcp \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"smoke-test","version":"0"}}}'
+# expect: 401
+curl -s -X POST http://127.0.0.1:3001/mcp \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"smoke-test","version":"0"}}}'
+# expect: HTTP 200 with an mcp-session-id response header
+```
+
+### Restarts and MCP sessions
+
+MCP sessions are stateful and held in memory. Restarting the runtime ends
+every open session by design; an existing ChatGPT chat may then report
+`Session terminated`. That is expected, not a connector misconfiguration:
+confirm both services are `active` and port `3001` is listening, then
+reconnect or start a new chat so the client creates a fresh session.
+(A `server/discover … status=400` line in the journal while ChatGPT connects
+is also expected — the client falls back to `initialize`.)
 
 ## Connect your own secure MCP tunnel
 
@@ -80,6 +119,13 @@ OpenAI tunnel control plane; `MCP_AUTH_TOKEN` protects your local MCP server.
 tunnel-client to inject it as a static `Authorization` header on the final
 local hop. In ChatGPT, leave connector-side MCP authentication unset so it
 does not override that header. Keep both credentials and `.env` private.
+
+In the ChatGPT connector flow, select your **Tunnel**, keep **Authentication**
+set to **None / No authentication**, and tick the acknowledgement. Do not put
+either credential into the connector: the OpenAI runtime key belongs only to
+`tunnel-client`, and the local MCP token is injected by `tunnel-client` on the
+last hop. The ChatGPT account also needs the tunnel's workspace access
+(Read + Use) or ChatGPT reports that the MCP server refused access.
 
 ## Important
 

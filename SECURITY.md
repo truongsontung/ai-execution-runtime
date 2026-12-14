@@ -22,7 +22,10 @@ explicit token-to-tenant bindings. Caller-supplied tenant headers are not an
 authorization mechanism. The query-string `access_token` form is not supported.
 
 For the OpenAI Secure MCP Tunnel flow, `scripts/run-tunnel.sh` reads the local
-MCP token from `.env` and sets `MCP_EXTRA_HEADERS=Authorization: env:MCP_AUTH_TOKEN`.
+MCP token from `.env` and sets `MCP_EXTRA_HEADERS=Authorization: env:MCP_AUTHORIZATION_HEADER`,
+where `MCP_AUTHORIZATION_HEADER` holds the full `Bearer <token>` value
+(tunnel-client expands `env:` references as the whole header value, so pointing
+it at the raw token would send no `Bearer` scheme and be rejected).
 The tunnel client resolves that reference and injects the header only when it
 forwards a request to the configured local MCP origin; the static header is not
 sent to the OpenAI tunnel control plane. Do not add a competing connector-side

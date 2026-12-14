@@ -17,7 +17,14 @@ if [ "${#MCP_AUTH_TOKEN}" -lt 32 ]; then
   exit 1
 fi
 export MCP_AUTH_TOKEN
-export MCP_EXTRA_HEADERS="Authorization: env:MCP_AUTH_TOKEN"
+# tunnel-client expands env: references as the WHOLE header value, and the MCP
+# server requires the Bearer scheme: "Authorization: env:MCP_AUTH_TOKEN" would
+# send the raw token without "Bearer " and be rejected (401). Point the header
+# at a variable holding the full "Bearer <token>" value instead.
+MCP_AUTHORIZATION_HEADER="Bearer ${MCP_AUTH_TOKEN}"
+export MCP_AUTHORIZATION_HEADER
+export MCP_EXTRA_HEADERS="Authorization: env:MCP_AUTHORIZATION_HEADER"
+export MCP_DISCOVERY_EXTRA_HEADERS="Authorization: env:MCP_AUTHORIZATION_HEADER"
 
 if ! command -v tunnel-client >/dev/null 2>&1; then
   echo "tunnel-client is not installed or not on PATH." >&2

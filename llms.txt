@@ -29,4 +29,6 @@ agent/model loop. There is no shared execution VPS or central hosted service.
 - The runtime does not provide model inference or bypass provider limits.
 - Remote deployment should use authentication, narrow workspaces and least
   privilege. Do not expose an unauthenticated MCP endpoint.
-- A portable installer and clean-machine setup guide are still in preparation.
+- `scripts/install.sh` creates a private `.env` with a generated MCP bearer
+  token; `QUICKSTART.md` covers systemd services for the runtime and the
+  tunnel client, local verification, and ChatGPT connector setup.
