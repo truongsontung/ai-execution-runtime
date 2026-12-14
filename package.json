@@ -1,0 +1,28 @@
+{
+  "name": "ai-execution-runtime",
+  "version": "0.1.0",
+  "description": "Provide a controlled AI execution environment (shell commands, PTY, task management and patch application) to ChatGPT and other AI agents over MCP; powered by Codex CLI without its agent/model loop.",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "bin": {
+    "ai-execution-runtime": "src/index.js"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test --test-reporter=spec test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.12"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.7.5",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "express": "^5.2.1",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>AI Execution Runtime · Tasks</title>
+  <style>
+    :root{color-scheme:dark;font:13px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:#0b1020;color:#e7edf7;--muted:#91a0b8;--line:#263249;--panel:#121b2d;--blue:#78aaff;--green:#4adea7;--amber:#fbbf24;--red:#fb7185}
+    *{box-sizing:border-box}body{margin:0;padding:16px;background:#0b1020;color:#e7edf7;min-height:100vh}button,input,select{font:inherit;color:inherit}button{cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}.shell{max-width:1180px;margin:auto}
+    .topbar,.brand,.actions,.section-head,.task-top,.detail-top,.output-head,.filters{display:flex;align-items:center;justify-content:space-between;gap:10px}.topbar{margin-bottom:16px}.brand{justify-content:flex-start;gap:10px}.brandmark{width:34px;height:34px;border-radius:10px;background:#244c91;display:grid;place-items:center;font-weight:800}.eyebrow{font-size:10px;color:var(--muted);letter-spacing:.12em;text-transform:uppercase}.brand h1{font-size:17px;margin:0}.actions{justify-content:flex-end}.connection{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px}.dot{width:7px;height:7px;border-radius:50%;background:var(--green)}.dot.off{background:var(--red)}
+    .btn{border:1px solid var(--line);background:#1a2942;padding:7px 10px;border-radius:8px;font-size:11px;font-weight:650}.btn.primary{background:#2457a5;border-color:#356cc0}.btn.danger{color:#ff9eac;border-color:#713747;background:#321d2a}.btn.small{padding:5px 8px}.summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:12px}.stat,.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px}.stat{padding:10px 13px}.stat span{display:block;color:var(--muted);font-size:11px}.stat strong{font-size:20px;font-weight:750}.workspace{display:grid;grid-template-columns:minmax(270px,.8fr) minmax(360px,1.4fr);gap:12px;align-items:start}.panel{overflow:hidden;min-width:0}.section-head{padding:12px 14px;border-bottom:1px solid var(--line)}.section-head strong{font-size:12px}.count{font-size:10px;color:var(--muted)}.filters{padding:10px 12px;flex-wrap:wrap;border-bottom:1px solid var(--line)}input,select{background:#0d1627;border:1px solid var(--line);border-radius:7px;padding:7px 9px;font-size:11px;min-width:0}input{flex:1;width:100%}.chips{display:flex;gap:5px;flex-wrap:wrap}.chip{border:1px solid transparent;background:transparent;color:var(--muted);padding:5px 8px;border-radius:6px;font-size:10px}.chip.active{background:#1d3a68;color:#c6dcff;border-color:#31588d}.task-list{max-height:620px;overflow:auto}.task{padding:11px 13px;border-bottom:1px solid #202c40;cursor:pointer;border-left:3px solid transparent}.task:last-child{border-bottom:0}.task:hover{background:#17243a}.task.active{background:#192c49;border-left-color:var(--blue)}.task.running{border-left-color:var(--green)}.task.failed,.task.awaiting_approval{border-left-color:var(--red)}.task.completed{border-left-color:#6498ef}.task.queued{border-left-color:#5dcbe0}.task.cancelled{border-left-color:#718096}.task-top{font-size:10px;color:var(--muted)}.status{font-weight:750;text-transform:uppercase;letter-spacing:.03em}.running .status{color:var(--green)}.failed .status,.awaiting_approval .status{color:var(--red)}.completed .status{color:#8bb7ff}.queued .status{color:#70d5e8}.command{font:11px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;color:#e5edf9;margin:6px 0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.task-foot{display:flex;justify-content:space-between;gap:8px;color:#8190a8;font-size:10px}.task-id{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.empty{padding:28px 14px;text-align:center;color:var(--muted);font-size:12px}
+    .detail{padding:13px}.detail-top{align-items:flex-start;flex-wrap:wrap}.detail-command{font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere;margin:8px 0;color:#f0f5ff}.detail-sub{font-size:10px;color:var(--muted);overflow-wrap:anywhere}.detail-actions{display:flex;gap:6px;flex-wrap:wrap}.badge{display:inline-flex;padding:4px 8px;border-radius:6px;background:#24344d;color:#cbd9ee;font-size:10px;font-weight:750;text-transform:uppercase}.badge.running{background:#123a32;color:#75edc1}.badge.failed,.badge.awaiting_approval{background:#452331;color:#ff9cab}.badge.completed{background:#1b355b;color:#a9caff}.badge.queued{background:#153943;color:#8de7f4}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:12px 0}.metric{background:#0d1627;border:1px solid var(--line);border-radius:8px;padding:8px}.metric label{display:block;color:var(--muted);font-size:9px}.metric strong{display:block;font-size:12px;margin-top:2px;overflow-wrap:anywhere}.meta-grid{display:grid;grid-template-columns:75px minmax(0,1fr);gap:5px 8px;margin:10px 0 13px;font-size:10px}.meta-grid dt{color:var(--muted)}.meta-grid dd{margin:0;overflow-wrap:anywhere}.notice{padding:9px 10px;border:1px solid #70551e;background:#332b18;color:#f9d98b;border-radius:8px;font-size:11px;margin:10px 0}.output-head{margin:13px 0 6px}.output-title{font-size:11px;font-weight:700}.output-actions{display:flex;gap:5px}.output{background:#080e19;border:1px solid #202c40;border-radius:8px;padding:9px;min-height:42px;max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:10px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;color:#c7d4e7}.output.stderr{color:#ffadb7}.output-placeholder{color:#718096}.output-info{font-size:9px;color:#718096;margin-top:3px}.footer{display:flex;justify-content:space-between;gap:8px;color:#718096;font-size:10px;padding:10px 2px}.detail-empty{padding:60px 15px;text-align:center;color:var(--muted)}
+    @media(max-width:720px){body{padding:10px}.workspace{grid-template-columns:1fr}.task-list{max-height:300px}.topbar{align-items:flex-start}.connection{display:none}.summary{gap:6px}.stat{padding:8px}.stat strong{font-size:18px}.footer{flex-direction:column}.detail-actions{width:100%}}
+    @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand"><div class="brandmark">▶</div><div><div class="eyebrow">AI Execution Runtime</div><h1>Execution Center</h1></div></div>
+      <div class="actions"><div class="connection"><span id="connectionDot" class="dot"></span><span id="connectionText">Connecting</span></div><button id="pause" class="btn">Pause</button><button id="refresh" class="btn primary" disabled>Refresh</button></div>
+    </header>
+    <section class="summary" aria-label="Task summary">
+      <div class="stat"><span>Total tasks</span><strong id="statTotal">—</strong></div>
+      <div class="stat"><span>Running</span><strong id="statRunning">—</strong></div>
+      <div class="stat"><span>Needs attention</span><strong id="statFailed">—</strong></div>
+    </section>
+    <section class="workspace">
+      <section class="panel">
+        <div class="section-head"><strong>Tasks</strong><span id="taskCount" class="count">0</span></div>
+        <div class="filters">
+          <input id="search" type="search" placeholder="Search command or ID…" autocomplete="off">
+          <select id="ownerFilter" aria-label="Filter session"><option value="all">All sessions</option><option value="mine">My tasks</option></select>
+          <select id="sort" aria-label="Sort tasks"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="duration">Longest duration</option></select>
+          <div class="chips" id="chips"><button class="chip active" data-filter="all">All</button><button class="chip" data-filter="running">Running</button><button class="chip" data-filter="completed">Done</button><button class="chip" data-filter="failed">Failed</button><button class="chip" data-filter="awaiting_approval">Approval</button></div>
+        </div>
+        <div id="tasks" class="task-list"><div class="empty">Connecting to task registry…</div></div>
+      </section>
+      <section class="panel">
+        <div class="section-head"><strong>Task details</strong><span id="selectedTag" class="count">No selection</span></div>
+        <div id="detail" class="detail-empty">Select a task to view its status and output.</div>
+      </section>
+    </section>
+    <footer class="footer"><span id="statusMessage">Execution runs on the VPS.</span><span id="refreshNote">Auto refresh · 2.5s</span></footer>
+  </main>
+  <script type="module" src="./task-app.js"></script>
+</body>
+</html>

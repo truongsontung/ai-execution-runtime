@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AI Execution Runtime — Tasks</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --border: #30363d; --text: #e6edf3;
+    --muted: #8b949e; --accent: #58a6ff; --green: #3fb950; --red: #f85149;
+    --yellow: #d29922; --purple: #bc8cff; --gray: #6e7681;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px;
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  header .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green);
+    display: inline-block; margin-right: 6px; }
+  header .meta { color: var(--muted); font-size: 12px; }
+  .layout { display: grid; grid-template-columns: minmax(420px, 1fr) minmax(420px, 1fr);
+    gap: 16px; padding: 16px 20px; align-items: start; }
+  @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; overflow: hidden; }
+  .panel h2 { font-size: 13px; margin: 0; padding: 10px 14px;
+    border-bottom: 1px solid var(--border); color: var(--muted);
+    text-transform: uppercase; letter-spacing: .06em; display: flex;
+    justify-content: space-between; align-items: center; }
+  .filters { display: flex; gap: 6px; padding: 10px 14px; flex-wrap: wrap;
+    border-bottom: 1px solid var(--border); }
+  .filters button { background: #21262d; color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 3px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  .filters button.active { background: var(--accent); border-color: var(--accent); color: #04121f; }
+  .filters input { background: #0d1117; color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 3px 8px; font: inherit; font-size: 12px; flex: 1; min-width: 120px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; color: var(--muted); font-weight: 500; padding: 7px 12px;
+    border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--panel); }
+  td { padding: 7px 12px; border-bottom: 1px solid #21262d; vertical-align: top; }
+  tr.task { cursor: pointer; }
+  tr.task:hover { background: #1c2129; }
+  tr.task.selected { background: #1f2a3a; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 10px;
+    font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .s-running { background: rgba(88,166,255,.15); color: var(--accent); }
+  .s-completed { background: rgba(63,185,80,.15); color: var(--green); }
+  .s-failed { background: rgba(248,81,73,.15); color: var(--red); }
+  .s-cancelled { background: rgba(139,148,158,.15); color: var(--muted); }
+  .s-awaiting_approval { background: rgba(210,153,34,.18); color: var(--yellow); }
+  .s-queued { background: rgba(188,140,255,.15); color: var(--purple); }
+  .cmd { color: var(--text); max-width: 340px; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; display: block; }
+  .num { color: var(--muted); text-align: right; white-space: nowrap; }
+  .empty { padding: 24px; color: var(--muted); text-align: center; }
+  /* detail */
+  #detail .body { padding: 14px; }
+  #detail .kv { display: grid; grid-template-columns: 140px 1fr; gap: 4px 12px;
+    font-size: 12.5px; margin-bottom: 12px; }
+  #detail .kv dt { color: var(--muted); }
+  #detail .kv dd { margin: 0; word-break: break-all; }
+  .actions { display: flex; gap: 8px; margin-bottom: 12px; }
+  .actions button { background: #21262d; color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 14px; font: inherit; font-size: 12.5px; cursor: pointer; }
+  .actions button.danger { border-color: var(--red); color: var(--red); }
+  .actions button:disabled { opacity: .4; cursor: default; }
+  pre.out { background: #010409; border: 1px solid var(--border); border-radius: 6px;
+    padding: 10px; margin: 0 0 10px; max-height: 260px; overflow: auto;
+    white-space: pre-wrap; word-break: break-word; font-size: 12px; }
+  .out-label { font-size: 11px; color: var(--muted); text-transform: uppercase;
+    letter-spacing: .06em; margin: 8px 0 4px; }
+  .err { color: var(--red); }
+  .approval { background: rgba(210,153,34,.08); border: 1px solid rgba(210,153,34,.4);
+    border-radius: 6px; padding: 10px; font-size: 12.5px; margin-bottom: 10px; }
+  .approval b { color: var(--yellow); }
+  .live::after { content: '●'; color: var(--green); margin-left: 6px;
+    animation: blink 1.2s infinite; font-size: 9px; vertical-align: middle; }
+  @keyframes blink { 50% { opacity: .2; } }
+  .placeholder { padding: 30px; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="dot"></span>AI Execution Runtime</h1>
+  <span class="meta" id="health">connecting…</span>
+  <span class="meta" id="counts"></span>
+</header>
+
+<div class="layout">
+  <section class="panel">
+    <h2>Tasks <span id="updated" class="meta"></span></h2>
+    <div class="filters" id="filters">
+      <button data-status="all" class="active">all</button>
+      <button data-status="running">running</button>
+      <button data-status="completed">completed</button>
+      <button data-status="failed">failed</button>
+      <button data-status="cancelled">cancelled</button>
+      <button data-status="awaiting_approval">approval</button>
+      <input id="search" placeholder="filter by command / task id…" />
+    </div>
+    <div style="max-height: calc(100vh - 220px); overflow: auto;">
+      <table>
+        <thead>
+          <tr><th>Status</th><th>Command</th><th class="num">Duration</th><th class="num">Exit</th><th>Started</th></tr>
+        </thead>
+        <tbody id="rows"><tr><td colspan="5" class="empty">loading…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel" id="detail">
+    <h2>Task detail</h2>
+    <div class="placeholder">Select a task to inspect output, timing and approvals.</div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  let tasks = [];
+  let selectedId = null;
+  let statusFilter = 'all';
+  let searchText = '';
+  let stdoutOffset = 0, stderrOffset = 0;
+  let stdoutText = '', stderrText = '';
+  let detailPoll = null;
+
+  const fmtDur = (ms) => {
+    if (ms == null) return '—';
+    if (ms < 1000) return ms + 'ms';
+    const s = ms / 1000;
+    if (s < 60) return s.toFixed(1) + 's';
+    const m = Math.floor(s / 60);
+    return m + 'm ' + Math.floor(s - m * 60) + 's';
+  };
+  const fmtTime = (iso) => iso ? new Date(iso).toLocaleTimeString() : '—';
+  const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+  function visibleTasks() {
+    return tasks.filter((t) => {
+      if (statusFilter !== 'all' && t.status !== statusFilter) return false;
+      if (searchText) {
+        const hay = (t.command + ' ' + t.task_id).toLowerCase();
+        if (!hay.includes(searchText)) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderRows() {
+    const list = visibleTasks();
+    const tbody = $('#rows');
+    if (!list.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="empty">no tasks</td></tr>';
+      return;
+    }
+    tbody.innerHTML = list.map((t) => {
+      const dur = t.status === 'running' && t.started_at
+        ? Date.now() - Date.parse(t.started_at)
+        : t.duration_ms;
+      const exit = t.exit_code == null ? '—' : t.exit_code;
+      const sel = t.task_id === selectedId ? ' selected' : '';
+      return `<tr class="task${sel}" data-id="${t.task_id}">
+        <td><span class="badge s-${t.status}">${t.status.replace('_', ' ')}</span></td>
+        <td><span class="cmd" title="${esc(t.command)}">${esc(t.command)}</span>
+            <span class="meta" style="color:var(--muted);font-size:11px">${t.task_id.slice(0, 18)}…</span></td>
+        <td class="num">${fmtDur(dur)}</td>
+        <td class="num">${exit}</td>
+        <td class="num">${fmtTime(t.started_at)}</td>
+      </tr>`;
+    }).join('');
+    tbody.querySelectorAll('tr.task').forEach((tr) => {
+      tr.addEventListener('click', () => selectTask(tr.dataset.id));
+    });
+  }
+
+  async function refreshList() {
+    try {
+      const res = await fetch('/ui/api/tasks?limit=200');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      tasks = (await res.json()).tasks || [];
+      renderRows();
+      const running = tasks.filter((t) => t.status === 'running').length;
+      $('#counts').textContent = `${tasks.length} tasks · ${running} running`;
+    } catch (err) {
+      $('#health').textContent = 'offline: ' + err.message;
+    }
+  }
+
+  async function refreshHealth() {
+    try {
+      const res = await fetch('/ui/api/health');
+      const h = await res.json();
+      $('#health').textContent =
+        `engine ${h.engine} · sandbox ${h.sandbox_default} · ${h.tasks_running} running`;
+    } catch { /* handled by list poll */ }
+  }
+
+  async function selectTask(id) {
+    selectedId = id;
+    stdoutOffset = 0; stderrOffset = 0; stdoutText = ''; stderrText = '';
+    renderRows();
+    await renderDetail();
+    if (detailPoll) clearInterval(detailPoll);
+    detailPoll = setInterval(pollOutput, 1200);
+  }
+
+  async function renderDetail() {
+    if (!selectedId) return;
+    let meta;
+    try {
+      const res = await fetch('/ui/api/tasks/' + selectedId);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      meta = await res.json();
+    } catch (err) {
+      $('#detail').innerHTML = `<h2>Task detail</h2><div class="placeholder">error: ${esc(err.message)}</div>`;
+      return;
+    }
+    const running = meta.status === 'running';
+    const approval = meta.approval
+      ? `<div class="approval"><b>Approval required</b> — scope: ${esc(meta.approval.scope)}<br/>
+           ${esc(meta.approval.reason || '')}<br/>
+           retry tool with <code>${esc(meta.approval.required_param || 'approval')}:"${esc(meta.approval.granted_value || 'granted')}"</code>
+           ${meta.approval.config_flag ? ` · server flag <code>${esc(meta.approval.config_flag)}</code>` : ''}
+         </div>`
+      : '';
+    $('#detail').innerHTML = `
+      <h2>Task detail <span class="meta">${meta.task_id}</span></h2>
+      <div class="body">
+        <div class="actions">
+          <button id="btn-refresh">refresh output</button>
+          <button id="btn-copy" >copy task id</button>
+          <button id="btn-cancel" class="danger" ${running ? '' : 'disabled'}>stop task</button>
+        </div>
+        ${approval}
+        <dl class="kv">
+          <dt>Status</dt><dd><span class="badge s-${meta.status}">${meta.status}</span>
+            ${running ? '<span class="live"></span>' : ''}</dd>
+          <dt>Command</dt><dd>${esc(meta.command)}</dd>
+          <dt>Working dir</dt><dd>${esc(meta.cwd)}</dd>
+          <dt>Sandbox</dt><dd>${esc(meta.sandbox_effective || meta.sandbox)}</dd>
+          <dt>Exit code</dt><dd>${meta.exit_code == null ? '—' : meta.exit_code}
+            ${meta.timed_out ? ' (timed out)' : ''}</dd>
+          <dt>Duration</dt><dd>${fmtDur(meta.duration_ms)}</dd>
+          <dt>Started / ended</dt><dd>${fmtTime(meta.started_at)} → ${fmtTime(meta.ended_at)}</dd>
+          <dt>Output</dt><dd>${meta.stdout_bytes} B stdout · ${meta.stderr_bytes} B stderr
+            ${meta.truncated ? ' · <span style="color:var(--yellow)">truncated</span>' : ''}</dd>
+          ${meta.error ? `<dt>Error</dt><dd class="err">${esc(meta.error)}</dd>` : ''}
+        </dl>
+        <div class="out-label">stdout ${running ? '(live)' : ''}</div>
+        <pre class="out" id="out-stdout"></pre>
+        <div class="out-label">stderr</div>
+        <pre class="out err" id="out-stderr"></pre>
+      </div>`;
+
+    $('#btn-refresh').addEventListener('click', pollOutput);
+    $('#btn-copy').addEventListener('click', () => navigator.clipboard?.writeText(meta.task_id));
+    $('#btn-cancel').addEventListener('click', async () => {
+      if (!confirm('Terminate this task?')) return;
+      await fetch('/ui/api/tasks/' + meta.task_id + '/cancel', { method: 'POST' });
+      await refreshList(); await renderDetail();
+    });
+    await pollOutput(true);
+  }
+
+  async function pollOutput(reset) {
+    if (!selectedId) return;
+    try {
+      const q = new URLSearchParams();
+      if (!reset) { q.set('stdout_offset', stdoutOffset); q.set('stderr_offset', stderrOffset); }
+      const res = await fetch(`/ui/api/tasks/${selectedId}/output?${q}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.stdout) { stdoutText += data.stdout; stdoutOffset = data.stdout_offset; }
+      if (data.stderr) { stderrText += data.stderr; stderrOffset = data.stderr_offset; }
+      const so = $('#out-stdout'), se = $('#out-stderr');
+      if (so) {
+        so.textContent = stdoutText || '(no stdout output yet)';
+        so.scrollTop = so.scrollHeight;
+      }
+      if (se) { se.textContent = stderrText || ''; se.scrollTop = se.scrollHeight; }
+      if (reset) { stdoutOffset = data.stdout_offset; stderrOffset = data.stderr_offset; }
+    } catch { /* transient */ }
+  }
+
+  // Filters
+  $('#filters').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-status]');
+    if (!btn) return;
+    statusFilter = btn.dataset.status;
+    $('#filters').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
+    renderRows();
+  });
+  $('#search').addEventListener('input', (e) => { searchText = e.target.value.toLowerCase(); renderRows(); });
+
+  // SSE live updates + polling fallback
+  function connectEvents() {
+    const es = new EventSource('/ui/api/events');
+    es.addEventListener('task_updated', (e) => {
+      const view = JSON.parse(e.data);
+      const idx = tasks.findIndex((t) => t.task_id === view.task_id);
+      if (idx >= 0) tasks[idx] = { ...tasks[idx], ...view };
+      else tasks.unshift(view);
+      renderRows();
+      if (view.task_id === selectedId) renderDetail();
+    });
+    es.addEventListener('task_output', () => {
+      if (selectedId) pollOutput();
+    });
+    es.onerror = () => { es.close(); setTimeout(connectEvents, 3000); };
+  }
+
+  refreshHealth();
+  refreshList();
+  connectEvents();
+  setInterval(refreshList, 3000);
+  setInterval(refreshHealth, 10000);
+  setInterval(() => { if (statusFilter === 'all' && !searchText) renderRows(); }, 1000);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+# AI Execution Runtime
+
+> A self-hosted MCP server that each user installs on their own computer or VPS
+> to connect their own ChatGPT account to their own execution environment.
+
+## Project summary
+
+Each user clones and runs the runtime on a machine they own or administer,
+creates their own OpenAI secure tunnel, configures their own ChatGPT MCP
+connection and signs in to their own Codex CLI. ChatGPT acts as the reasoning
+agent. AI Execution Runtime exposes terminal execution, code patching, task
+management, permission controls and dashboard capabilities. Codex CLI's
+app-server runs the execution processes; this project does not run Codex's
+agent/model loop. There is no shared execution VPS or central hosted service.
+
+## Key documents
+
+- README.md: project overview, capabilities and current operational notes.
+- FEATURES.md: MCP tool groups, permission model and feature boundaries.
+- ARCHITECTURE.md: components, data flow and security boundaries.
+- FAQ.md: common questions about ChatGPT, Codex, quotas and deployment.
+- AGENTS.md: guidance for AI coding agents working in this repository.
+
+## Important facts
+
+- ChatGPT-account authentication in Codex CLI, when supported, uses the
+  applicable Codex allowance and limits of that account. It is not unlimited.
+- API-key authentication is a separate billing path.
+- The runtime does not provide model inference or bypass provider limits.
+- Remote deployment should use authentication, narrow workspaces and least
+  privilege. Do not expose an unauthenticated MCP endpoint.
+- A portable installer and clean-machine setup guide are still in preparation.

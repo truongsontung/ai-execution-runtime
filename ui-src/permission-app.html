@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>AI Execution Runtime · Cài đặt quyền tenant</title>
+  <style>
+    :root{color-scheme:dark;font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:#0b1020;color:#e8edf7;--muted:#9aa8bd;--line:#29364d;--panel:#121c30;--blue:#60a5fa;--green:#34d399;--amber:#fbbf24;--red:#fb7185}
+    *{box-sizing:border-box}body{margin:0;padding:20px;background:radial-gradient(ellipse at 10% 0%,#172b50 0,transparent 38%),#0b1020}.wrap{max-width:760px;margin:auto}.head{display:flex;gap:12px;align-items:center;margin-bottom:18px}.mark{width:42px;height:42px;border-radius:12px;background:linear-gradient(145deg,#2563eb,#6d4bd1);display:grid;place-items:center;font-size:20px;font-weight:800}.eyebrow{font-size:10px;letter-spacing:.15em;text-transform:uppercase;color:#9bb0d1;font-weight:800}.head h1{font-size:21px;margin:1px 0 0;letter-spacing:-.03em}.sub{color:var(--muted);font-size:12px;margin:3px 0 0}.panel{background:rgba(18,28,48,.94);border:1px solid var(--line);border-radius:15px;padding:17px;margin:12px 0}.panel h2{font-size:14px;margin:0 0 5px}.hint{font-size:12px;color:var(--muted);margin:0 0 13px}.modes{display:grid;grid-template-columns:1fr 1fr;gap:9px}.mode{border:1px solid var(--line);border-radius:12px;background:#0d1729;padding:13px;text-align:left;cursor:pointer}.mode.active{border-color:#60a5fa;background:#142a49;box-shadow:inset 0 0 0 1px #60a5fa}.mode strong{display:block;font-size:13px}.mode span{display:block;color:var(--muted);font-size:11px;margin-top:3px}.field{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:12px 0;border-top:1px solid rgba(148,163,184,.12);flex-wrap:wrap}.field:first-of-type{border-top:0}.field>div{min-width:0;flex:1 1 200px}.field strong{display:block;font-size:13px}.field small{display:block;color:var(--muted);font-size:11px;margin-top:3px;max-width:500px}.field select{background:#0b1424;border:1px solid var(--line);border-radius:8px;padding:8px 6px;min-width:210px;max-width:100%;font-size:13px;color:#e8edf7;color-scheme:dark}.field select option{background:#0b1424;color:#e8edf7}.switch{width:44px;height:25px;appearance:none;background:#39465c;border-radius:20px;position:relative;cursor:pointer;flex:none;margin:1px 0}.switch:after{content:"";position:absolute;width:19px;height:19px;border-radius:50%;background:#fff;left:3px;top:3px;transition:.15s}.switch:checked{background:#2563eb}.switch:checked:after{left:22px}.switch:disabled{opacity:.35;cursor:not-allowed}.warning{border:1px solid rgba(251,191,36,.35);background:rgba(120,75,12,.16);color:#f8d78a;padding:11px 12px;border-radius:10px;font-size:12px;margin-top:12px}.actions{display:flex;align-items:center;gap:10px;margin-top:15px}.save{background:linear-gradient(135deg,#2563eb,#4f46e5);border:0;border-radius:9px;padding:10px 16px;color:white;font-weight:750;cursor:pointer}.save:disabled{opacity:.5;cursor:wait}.status{font-size:12px;color:var(--muted)}.limits{font-size:11px;color:var(--muted);margin-top:10px}.tag{display:inline-block;padding:3px 7px;border-radius:6px;background:#1b2d47;color:#a9c9f7;font-size:10px;font-weight:750;margin-left:5px}@media(max-width:560px){body{padding:12px}.field{flex-direction:column;align-items:stretch;gap:6px}.field select{min-width:0;width:100%;max-width:none}.field>div{flex:0 0 auto}.panel{padding:14px}}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="head"><div class="mark">⌘</div><div><div class="eyebrow">AI Execution Runtime</div><h1>Cài đặt quyền tenant</h1><p class="sub">Thiết lập được chia sẻ giữa các phiên MCP thuộc cùng tenant đã xác thực.</p></div></header>
+    <section class="panel">
+      <h2>1. Chế độ làm việc</h2><p class="hint">Áp dụng chế độ làm việc cho các phiên MCP thuộc tenant này.</p>
+      <div class="modes"><button class="mode" id="plan"><strong>Plan Mode</strong><span>Chỉ đọc và phân tích. Không sửa tệp hoặc chạy lệnh có quyền ghi.</span></button><button class="mode" id="build"><strong>Build Mode</strong><span>Chạy lệnh và chỉnh sửa trong phạm vi quyền đã chọn.</span></button></div>
+    </section>
+    <section class="panel">
+      <h2>2. Phạm vi quyền thực thi</h2><p class="hint">Thiết lập áp dụng chung cho mọi phiên MCP thuộc tenant. Chính sách VPS vẫn là giới hạn tối đa.</p>
+      <div class="field"><div><strong>Sandbox</strong><small>Workspace Read/Write chỉ sửa tệp trong thư mục workspace được phép. Full Access có phạm vi rộng hơn.</small></div><select id="sandbox"><option value="read_only">Read Only – Chỉ đọc</option><option value="workspace_write">Workspace Read/Write – Đọc và ghi</option><option value="full_access">Full Access – Toàn quyền</option></select></div>
+      <div class="field"><div><strong>Network Access – Truy cập mạng</strong><small>Bật quyền kết nối mạng cho các lệnh thuộc tenant này. Mặc định tắt; lệnh cần quyền nâng cao vẫn phải được phê duyệt.</small></div><input class="switch" id="network" type="checkbox"></div>
+      <div class="field"><div><strong>Always Allow – Tự động chấp thuận <span class="tag">Dùng chung tenant</span></strong><small>Tự động chấp thuận yêu cầu nằm trong phạm vi quyền đã chọn cho các phiên thuộc tenant này. Yêu cầu vượt phạm vi vẫn cần phê duyệt riêng.</small></div><input class="switch" id="always" type="checkbox"></div>
+      <div class="warning" id="warning">Quyền Full Access và Network Access vẫn phụ thuộc chính sách quản trị VPS.</div>
+      <div class="limits" id="limits">Đang tải chính sách máy chủ…</div>
+      <div class="actions"><button class="save" id="save" disabled>Lưu thiết lập quyền</button><span class="status" id="status">Đang kết nối…</span></div>
+    </section>
+  </main>
+  <script type="module" src="./permission-app.js"></script>
+</body>
+</html>
