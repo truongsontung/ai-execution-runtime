@@ -1,0 +1,25 @@
+# Local credentials and environment
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+secrets/*
+!secrets/README.txt
+
+# Runtime state and logs
+logs/
+*.log
+
+# Dependencies and generated local data
+node_modules/
+coverage/
+.DS_Store
+
+# Local agent/editor configuration
+.agents/
+.aws/
+.codex/
+.vscode/
