@@ -25,9 +25,19 @@ export function mountUi(app, tm) {
       return;
     }
     const addr = req.socket.remoteAddress || '';
-    if (LOOPBACK.has(addr)) return next();
+    // A reverse proxy (including Cloudflare Tunnel) connects over loopback,
+    // so socket.remoteAddress alone is not a safe local-only boundary. Treat
+    // requests carrying proxy client-IP headers as remote and deny dashboard
+    // access unless a separate UI_TOKEN is configured above.
+    const proxied = Boolean(
+      req.headers['cf-connecting-ip'] ||
+      req.headers['true-client-ip'] ||
+      req.headers['x-forwarded-for'] ||
+      req.headers['x-real-ip']
+    );
+    if (LOOPBACK.has(addr) && !proxied) return next();
     res.status(403).json({
-      error: 'forbidden: dashboard is loopback-only (set UI_TOKEN to allow remote access)',
+      error: 'forbidden: dashboard is local-only (set UI_TOKEN to allow authenticated remote access)',
     });
   };
 

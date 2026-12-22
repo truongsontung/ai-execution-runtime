@@ -32,3 +32,13 @@ agent/model loop. There is no shared execution VPS or central hosted service.
 - `scripts/install.sh` creates a private `.env` with a generated MCP bearer
   token; `QUICKSTART.md` covers systemd services for the runtime and the
   tunnel client, local verification, and ChatGPT connector setup.
+
+## Active connected host (important for agents)
+
+The active execution target for this connection is a remote Linux VPS, not the
+user's phone, browser, or local computer. VPS project root:
+`/home/vps2/ai-execution-runtime`. Runtime service:
+`ai-execution-runtime.service`. Local listener: `127.0.0.1:3001`. Use the
+connected VPS execution tools for commands and file operations. Read
+`VPS_CONTEXT.md` and `skills/vps-operator/SKILL.md` before operating the host.
+Do not infer provider, public IP, hostname, or region; verify when required.

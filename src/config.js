@@ -23,6 +23,9 @@ export const config = {
   host: env.MCP_HOST || '127.0.0.1',
   port: int(env.MCP_PORT, 3001),
   mcpAuthToken: env.MCP_AUTH_TOKEN || '',
+  // OAuth 2.0 issuer must be the stable public HTTPS origin (no trailing slash).
+  oauthIssuerUrl: env.OAUTH_ISSUER_URL || '',
+  oauthStorePath: env.OAUTH_STORE_PATH || path.join(logDir, 'oauth-store.json'),
   allowInsecureLocal: bool(env.ALLOW_INSECURE_LOCAL, false),
 
   // Codex execution engine

@@ -3,6 +3,15 @@
 This repository implements AI Execution Runtime, an MCP server that exposes a
 controlled Linux execution environment through Codex CLI's app-server.
 
+## Connected deployment identity
+
+The currently connected deployment is a remote Linux VPS, not the user's local
+computer or phone. Read `VPS_CONTEXT.md` before VPS operations and use the
+`vps-operator` skill in `skills/vps-operator/SKILL.md` when available. Shell and
+file operations through the connected execution tools target the VPS filesystem.
+Keep this deployment context distinct from the repository's general
+self-hosting documentation.
+
 ## Project boundaries
 
 - The connected MCP client is the reasoning agent. Do not add Codex agent-loop

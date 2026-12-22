@@ -142,7 +142,7 @@ export function createMcpServer({ taskManager: tm, tenant, mcpSession, createdBy
   // Keep the profile tenant-scoped so UI and execution tools share one source.
   registerMcpSession(ctx, { sandbox: config.sandboxDefault, network: config.networkAccess });
   const server = new McpServer(
-    { name: 'AI Execution Runtime', version: '0.1.0' },
+    { name: 'VPS', version: '0.1.0' },
     { capabilities: { resources: {}, tools: {} } }
   );
 
@@ -189,7 +189,7 @@ export function createMcpServer({ taskManager: tm, tenant, mcpSession, createdBy
       uri,
       {
         title: 'Task Dashboard',
-        description: 'Interactive tenant-scoped task dashboard. Shows task list and status, opens task details and stdout/stderr, receives live task updates/output, and can cancel running or queued tasks. It observes the same TaskManager registry as the MCP task tools; it does not create or start commands. Dashboard access is subject to UI authentication/configuration.',
+        description: 'Interactive task dashboard for this VPS, scoped to the authenticated tenant. Shows task list and status, opens task details and stdout/stderr, receives live task updates/output, and can cancel running or queued tasks. It observes the same TaskManager registry as the MCP task tools; it does not create or start commands. Dashboard access is subject to UI authentication/configuration.',
         _meta: { ui: UI_PREFS },
       },
       async () => ({
@@ -210,7 +210,7 @@ export function createMcpServer({ taskManager: tm, tenant, mcpSession, createdBy
       uri,
       {
         title: 'Tenant Permission Settings',
-        description: 'Interactive Permission UI for the authenticated tenant. Lets the user choose Plan or Build mode and configure the tenant-shared execution profile: sandbox scope (read_only, workspace_write, full_access), network access, and Always Allow. The UI reads/saves through permission_get and permission_set. Settings are shared by sessions in the same tenant, while server policy remains the hard upper bound and can reject unavailable permissions.',
+        description: 'Interactive VPS Permission UI for the authenticated tenant. Lets the user choose Plan or Build mode and configure the tenant-shared execution profile: sandbox scope (read_only, workspace_write, full_access), network access, and Always Allow. The UI reads/saves through permission_get and permission_set. Settings are shared by sessions in the same tenant, while server policy remains the hard upper bound and can reject unavailable permissions.',
         _meta: { ui: UI_PREFS },
       },
       async () => ({
@@ -253,7 +253,7 @@ export function createMcpServer({ taskManager: tm, tenant, mcpSession, createdBy
     'permission_get',
     {
       title: 'Get tenant permission settings',
-      description: 'Read the current permission profile shared by all MCP sessions in the authenticated tenant: mode (plan/build), sandbox (read_only/workspace_write/full_access), network, and Always Allow. Also returns server-enforced limits/defaults so the assistant can distinguish the saved tenant preference from permissions the server actually permits. Optional session_id targets a session only after validating that it belongs to this tenant. Read-only; does not change permissions.',
+      description: 'Read the current VPS execution permission profile shared by all MCP sessions in the authenticated tenant: mode (plan/build), sandbox (read_only/workspace_write/full_access), network, and Always Allow. Also returns server-enforced limits/defaults so the assistant can distinguish the saved tenant preference from permissions the server actually permits. Optional session_id targets a session only after validating that it belongs to this tenant. Read-only; does not change permissions.',
       inputSchema: { session_id: z.string().optional() },
       outputSchema: {
         mode: z.enum(['plan', 'build']),
@@ -297,7 +297,7 @@ export function createMcpServer({ taskManager: tm, tenant, mcpSession, createdBy
     'permission_set',
     {
       title: 'Set tenant permissions',
-      description: 'Save the permission profile shared across the authenticated tenant: mode (plan/build), sandbox (read_only/workspace_write/full_access), network access, and always_allow. Optional session_id must identify a live session belonging to this tenant. Plan mode is restricted to read_only with network and Always Allow off. Requests that exceed server policy are rejected; this tool cannot enable a server-disabled capability. A successful save changes the tenant profile for subsequent execution requests; it does not retroactively change or approve an already queued task.',
+      description: 'Save the VPS execution permission profile shared across the authenticated tenant: mode (plan/build), sandbox (read_only/workspace_write/full_access), network access, and always_allow. Optional session_id must identify a live session belonging to this tenant. Plan mode is restricted to read_only with network and Always Allow off. Requests that exceed server policy are rejected; this tool cannot enable a server-disabled capability. A successful save changes the tenant profile for subsequent execution requests; it does not retroactively change or approve an already queued task.',
       inputSchema: {
         session_id: z.string().optional(),
         mode: z.enum(['plan', 'build']),
@@ -357,7 +357,7 @@ export function createMcpServer({ taskManager: tm, tenant, mcpSession, createdBy
   server.registerTool(
     'exec_command',
     {
-      title: 'Execute shell command',
+      title: 'Execute command on VPS',
       description:
         'Execute a bash -lc shell command on the configured VPS through the Codex execution engine. This is the main tool for inspecting the VPS, reading logs/configuration, running tests/builds, managing permitted processes/services, and carrying out development or operations work within the configured sandbox. ' +
         'Returns structured JSON: {task_id, session_id, status, stdout, stderr, exit_code, duration_ms, truncated, output_limit}. ' +
@@ -372,7 +372,7 @@ export function createMcpServer({ taskManager: tm, tenant, mcpSession, createdBy
         command: z
           .string()
           .describe('Shell command to run, e.g. "git status", "npm test", "docker ps"'),
-        cwd: z.string().optional().describe('Working directory (default: workspace root)'),
+        cwd: z.string().optional().describe('Directory on the remote VPS filesystem (default: VPS runtime workspace root)'),
         tty: z
           .boolean()
           .optional()
@@ -425,9 +425,9 @@ export function createMcpServer({ taskManager: tm, tenant, mcpSession, createdBy
   server.registerTool(
     'write_stdin',
     {
-      title: 'Write stdin / poll task output',
+      title: 'Control VPS task / poll output',
       description:
-        'Continue/control an EXISTING exec_command task; this tool never starts a new process. Sessions in the same tenant may read/poll task output, but sending stdin, resizing its PTY, or terminating it is restricted to the task-owning MCP session. ' +
+        'Continue/control an EXISTING exec_command task running on the connected remote VPS; this tool never starts a new process. The task registry belongs to this VPS runtime. Sessions in the same tenant may read/poll task output, but sending stdin, resizing its PTY, or terminating it is restricted to the task-owning MCP session. ' +
         'Returns NEW stdout/stderr using a per-MCP-session cursor. ' +
         'Actions: "write" (send data to stdin), "resize" (PTY resize, tty tasks), "terminate" (cancel), "poll" (default — just fetch new output). ' +
         'If the task already ended you still get any unread output plus the final exit_code.',
@@ -463,9 +463,9 @@ export function createMcpServer({ taskManager: tm, tenant, mcpSession, createdBy
   server.registerTool(
     'apply_patch',
     {
-      title: 'Apply file patch',
+      title: 'Apply patch on VPS files',
       description:
-        'Create, edit, move, or delete project files using Codex\'s native apply-patch mechanism (not a general shell command). Use this for precise source-code and configuration changes after inspecting the relevant files. The patch must use the format: ' +
+        'Create, edit, move, or delete files in the connected VPS project/workspace using Codex\'s native apply-patch mechanism (not a general shell command). Use this for precise source-code and configuration changes after inspecting the relevant files. The patch must use the format: ' +
         '"*** Begin Patch" / "*** Add File: path" / "*** Update File: path" with @@ context hunks / "*** End Patch". ' +
         'Returns {success, status: applied|rejected|failed|awaiting_approval, stdout, stderr, files_changed[], error}. ' +
         'success=true only when Codex actually wrote the changes to disk.',
@@ -492,9 +492,9 @@ export function createMcpServer({ taskManager: tm, tenant, mcpSession, createdBy
     server,
     'task_dashboard_open',
     {
-      title: 'Open Task Dashboard',
+      title: 'Open VPS Task Dashboard',
       description:
-        'Open/render the interactive Task Dashboard for the authenticated tenant. The dashboard displays tenant-scoped tasks, details and output, and provides controls allowed by the owning session. Opening the dashboard does not create, start, or modify a task. Use task_list to query task data without opening the UI.',
+        'Open/render the interactive Task Dashboard for this VPS and authenticated tenant. The dashboard displays tenant-scoped tasks, details and output, and provides controls allowed by the owning session. Opening the dashboard does not create, start, or modify a task. Use task_list to query task data without opening the UI.',
       inputSchema: {},
       outputSchema: {
         opened: z.boolean(),
@@ -543,9 +543,9 @@ export function createMcpServer({ taskManager: tm, tenant, mcpSession, createdBy
   server.registerTool(
     'task_list',
     {
-      title: 'List execution tasks',
+      title: 'List VPS execution tasks',
       description:
-        'List tasks from the shared tenant-scoped execution registry, including task_id, status, command summary, duration, exit_code, owner session, last modifier and timestamps. All MCP sessions authenticated to the same tenant can discover/monitor each other’s tasks; shared visibility does not automatically grant control of another session’s process. ' +
+        'List tasks running on this VPS from the shared tenant-scoped execution registry, including task_id, status, command summary, duration, exit_code, owner session, last modifier and timestamps. All MCP sessions authenticated to the same tenant can discover/monitor each other’s tasks; shared visibility does not automatically grant control of another session’s process. ' +
         'session_filter accepts all, mine, or a specific owner_session_id. ' +
         'Use this to check on long-running work without polling write_stdin.',
       inputSchema: {
@@ -561,9 +561,9 @@ export function createMcpServer({ taskManager: tm, tenant, mcpSession, createdBy
   server.registerTool(
     'task_get',
     {
-      title: 'Get task details',
+      title: 'Get VPS task details',
       description:
-        'Read full metadata for a task in the same tenant: owner session, last modifier, created_by (when authenticated), optimistic-concurrency version, status, command/cwd, requested sandbox/network context, timestamps, exit_code and output previews. Use this before approving or controlling a task so you act on its current status/version. Read-only; does not expose unrestricted host files.',
+        'Read full metadata for a task running on this VPS in the same tenant: owner session, last modifier, created_by (when authenticated), optimistic-concurrency version, status, command/cwd, requested sandbox/network context, timestamps, exit_code and output previews. Use this before approving or controlling a task so you act on its current status/version. Read-only; does not expose unrestricted host files.',
       inputSchema: { task_id: z.string() },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     },
@@ -573,9 +573,9 @@ export function createMcpServer({ taskManager: tm, tenant, mcpSession, createdBy
   server.registerTool(
     'task_output',
     {
-      title: 'Fetch task output (incremental)',
+      title: 'Fetch VPS task output (incremental)',
       description:
-        'Read a task stdout and stderr incrementally from byte offsets (normally only bytes not previously read are returned). ' +
+        'Read stdout and stderr from a task running on this VPS incrementally from byte offsets (normally only bytes not previously read are returned). ' +
         'Omit offsets to read everything not yet returned by this tool; pass wait_ms to block briefly for new output. ' +
         'Returns final exit_code once the task ends.',
       inputSchema: {
@@ -598,9 +598,9 @@ export function createMcpServer({ taskManager: tm, tenant, mcpSession, createdBy
   server.registerTool(
     'task_cancel',
     {
-      title: 'Cancel a running task',
+      title: 'Cancel a VPS task',
       description:
-        'Request termination of a running/queued task (SIGTERM through the Codex task manager). The MCP task tool permits cancellation only from the authenticated task owner (principal or tenant identity); another tenant cannot inspect or cancel it. Pass expected_version when available to prevent acting on stale task details. Does not undo changes already made by the process.',
+        'Request termination of a running/queued task on this VPS (SIGTERM through the Codex task manager). The MCP task tool permits cancellation only from the authenticated task owner (principal or tenant identity); another tenant cannot inspect or cancel it. Pass expected_version when available to prevent acting on stale task details. Does not undo changes already made by the process.',
       inputSchema: {
         task_id: z.string(),
         expected_version: z.number().int().optional().describe('Cancel only if the task is still at this version'),
@@ -614,7 +614,7 @@ export function createMcpServer({ taskManager: tm, tenant, mcpSession, createdBy
     'permission_approve',
     {
       title: 'Approve a pending permission request',
-      description: 'Approve one specific pending execution request in the authenticated tenant. Approval is bound to that task_id, its immutable command/request and expected_version; inspect task_get first and never approve a different or stale request. For full_access, confirm_high_risk=true is required. Approval releases only that pending task to run and never overrides hard server policy (including ALLOW_FULL_ACCESS/network restrictions).',
+      description: 'Approve one specific pending execution request on this VPS in the authenticated tenant. Approval is bound to that task_id, its immutable command/request and expected_version; inspect task_get first and never approve a different or stale request. For full_access, confirm_high_risk=true is required. Approval releases only that pending task to run and never overrides hard server policy (including ALLOW_FULL_ACCESS/network restrictions).',
       inputSchema: { task_id: z.string(), expected_version: z.number().int(), confirm_high_risk: z.boolean().optional().describe('Required true when approving full_access.') },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
     },

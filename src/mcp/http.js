@@ -9,7 +9,9 @@ import { mountUi } from './ui.js';
 import { unregisterMcpSession } from './sessionRegistry.js';
 import { isAuthorizedBearer, resolveBearerBinding } from './auth.js';
 
-function resolveTenant(req) {
+function resolveTenant(req, oauthService) {
+  const oauth = oauthService?.validateAccessToken(/^Bearer\s+(.+)$/i.exec(req.headers.authorization || '')?.[1] || '');
+  if (oauth?.tenant) return oauth.tenant;
   const binding = resolveBearerBinding(req.headers.authorization || '', config);
   const boundTenant = typeof binding === 'string' ? binding : binding?.tenant;
   return boundTenant && config.tenantAllowlist.includes(boundTenant)
@@ -17,7 +19,9 @@ function resolveTenant(req) {
     : config.defaultTenant;
 }
 
-function resolveCreatedBy(req) {
+function resolveCreatedBy(req, oauthService) {
+  const oauth = oauthService?.validateAccessToken(/^Bearer\s+(.+)$/i.exec(req.headers.authorization || '')?.[1] || '');
+  if (oauth?.principal) return oauth.principal;
   const binding = resolveBearerBinding(req.headers.authorization || '', config);
   const principal = typeof binding === 'object' && binding
     ? (binding.user_id ?? binding.principal_id ?? null)
@@ -41,24 +45,31 @@ function bearerFingerprint(header) {
   return `non-bearer scheme=${scheme} len=${credential.length} sha256_12=${hash}`;
 }
 
-function requireBearer(req, res, next) {
-  if (isAuthorizedBearer(req.headers.authorization || '', config)) return next();
+function requireBearer(req, res, next, oauthService) {
+  const bearer = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '');
+  if (isAuthorizedBearer(req.headers.authorization || '', config) || oauthService?.validateAccessToken(bearer?.[1]?.trim() || '')) return next();
   logError(
     `MCP auth rejected path=${req.path} method=${req.method} bearer=${bearerFingerprint(req.headers.authorization)} session=${req.headers['mcp-session-id'] || '-'}`
   );
-  res.set('WWW-Authenticate', 'Bearer realm="ai-execution-runtime"');
+  const issuer = String(config.oauthIssuerUrl || '').replace(/\/$/, '');
+  const metadataUrl = issuer ? `${issuer}/.well-known/oauth-protected-resource/mcp` : '';
+  res.set('WWW-Authenticate', `Bearer realm="ai-execution-runtime", resource_metadata="${metadataUrl}", scope="mcp"`);
   res.status(401).json({
     jsonrpc: '2.0',
     error: { code: -32001, message: 'Unauthorized: missing or invalid bearer token' },
   });
 }
 
-export function createHttpApp({ taskManager }) {
+export function createHttpApp({ taskManager, oauthService }) {
   const app = express();
   app.use(express.json({ limit: '10mb' })); // tunnel envelope limit is 10 MiB
+  app.use(express.urlencoded({ extended: false, limit: '16kb' }));
 
   // One transport + one MCP server per MCP session (stateful mode).
   const transports = new Map();
+
+  // OAuth discovery, dynamic client registration, authorization-code and token endpoints.
+  oauthService?.mount(app);
 
   // Per-request method log: lets us see exactly which step a host (ChatGPT)
   // performs — initialize, tools/list, resources/list, resources/read, tools/call.
@@ -142,9 +153,9 @@ export function createHttpApp({ taskManager }) {
         return;
       }
       if (!sessionId && body && isInitializeRequest(body)) {
-        const tenant = resolveTenant(req);
+        const tenant = resolveTenant(req, oauthService);
         const mcpSession = randomUUID();
-        const createdBy = resolveCreatedBy(req);
+        const createdBy = resolveCreatedBy(req, oauthService);
         const server = createMcpServer({ taskManager, tenant, mcpSession, createdBy });
         const transport = new StreamableHTTPServerTransport({
           sessionIdGenerator: () => mcpSession,
@@ -186,9 +197,9 @@ export function createHttpApp({ taskManager }) {
       ) {
         const ephServer = createMcpServer({
           taskManager,
-          tenant: resolveTenant(req),
+          tenant: resolveTenant(req, oauthService),
           mcpSession: randomUUID(),
-          createdBy: resolveCreatedBy(req),
+          createdBy: resolveCreatedBy(req, oauthService),
         });
         const ephTransport = new StreamableHTTPServerTransport({
           sessionIdGenerator: undefined,
@@ -225,12 +236,13 @@ export function createHttpApp({ taskManager }) {
     }
   };
 
-  app.post('/mcp', requireBearer, (req, res) => dispatch(req, res, req.body));
-  app.get('/mcp', requireBearer, (req, res) => dispatch(req, res, undefined));
-  app.delete('/mcp', requireBearer, (req, res) => dispatch(req, res, undefined));
+  const auth = (req, res, next) => requireBearer(req, res, next, oauthService);
+  app.post('/mcp', auth, (req, res) => dispatch(req, res, req.body));
+  app.get('/mcp', auth, (req, res) => dispatch(req, res, undefined));
+  app.delete('/mcp', auth, (req, res) => dispatch(req, res, undefined));
 
   // Anything else under /mcp is method-not-allowed per Streamable HTTP.
-  app.all('/mcp', requireBearer, (req, res) => {
+  app.all('/mcp', auth, (req, res) => {
     res.set('Allow', 'GET, POST, DELETE');
     res.status(405).json({
       jsonrpc: '2.0',

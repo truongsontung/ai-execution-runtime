@@ -1,7 +1,7 @@
 {
   "name": "ai-execution-runtime",
   "version": "0.1.0",
-  "description": "Provide a controlled AI execution environment (shell commands, PTY, task management and patch application) to ChatGPT and other AI agents over MCP; powered by Codex CLI without its agent/model loop.",
+  "description": "Operate a remote Linux VPS from ChatGPT and other AI agents through a permission-controlled execution runtime; powered by Codex CLI app-server over MCP.",
   "private": true,
   "type": "module",
   "main": "src/index.js",

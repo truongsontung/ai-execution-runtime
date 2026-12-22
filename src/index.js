@@ -5,6 +5,7 @@ import { CodexClient } from './engine/codexClient.js';
 import { TaskManager } from './tasks/taskManager.js';
 import { createHttpApp } from './mcp/http.js';
 import { validateAuthConfiguration } from './mcp/auth.js';
+import { createOAuthService } from './mcp/oauth.js';
 
 let taskManager = null;
 
@@ -90,12 +91,14 @@ function banner(port) {
 
 async function main() {
   validateAuthConfiguration(config);
+  const oauthService = createOAuthService(config);
+  await oauthService.load();
   const client = new CodexClient({ approvalHandler });
   await client.ensureReady();
 
   taskManager = new TaskManager(client);
 
-  const app = createHttpApp({ taskManager });
+  const app = createHttpApp({ taskManager, oauthService });
   const server = app.listen(config.port, config.host, () => {
     banner(config.port);
     logInfo(`MCP server listening on http://${config.host}:${config.port}`);

@@ -461,3 +461,20 @@ This project is licensed under the [MIT License](LICENSE). You may use, copy,
 modify, merge, publish, distribute, sublicense and sell copies of the software,
 subject to the license conditions. The software is provided without warranty.
 
+
+## OAuth for Gemini and other remote MCP clients
+
+The HTTP MCP endpoint supports OAuth 2.1 Authorization Code with PKCE and
+Dynamic Client Registration. Configure `OAUTH_ISSUER_URL` to the stable public
+HTTPS origin (without a trailing slash). The server publishes:
+
+- `/.well-known/oauth-protected-resource/mcp`
+- `/.well-known/oauth-authorization-server`
+- `/register`, `/authorize`, `/token`, and `/revoke`
+
+The authorization page requires the Runtime owner token (`MCP_AUTH_TOKEN`) as
+an explicit consent step. OAuth access tokens are short-lived, audience-bound
+to the configured `/mcp` resource, stored hashed at rest, and accepted alongside
+existing static Bearer tokens. Refresh tokens are persisted and retained across
+refreshes for Gemini Connected Apps persistent linking. The OAuth store defaults
+to `logs/oauth-store.json` with mode `0600`.
