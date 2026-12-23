@@ -27,17 +27,23 @@ agent/model loop. There is no shared execution VPS or central hosted service.
   applicable Codex allowance and limits of that account. It is not unlimited.
 - API-key authentication is a separate billing path.
 - The runtime does not provide model inference or bypass provider limits.
+- Codex CLI is an external prerequisite (not bundled in this repository) and
+  supplies the non-LLM `app-server --stdio` execution engine. Antigravity CLI
+  (`agy`) is supported as an MCP client via `agy mcp add`, not as a drop-in
+  replacement for the Codex execution engine (its `acp` mode runs an agent loop
+  rather than exposing raw `command/exec` / PTY / `apply_patch` primitives).
 - Remote deployment should use authentication, narrow workspaces and least
   privilege. Do not expose an unauthenticated MCP endpoint.
 - `scripts/install.sh` creates a private `.env` with a generated MCP bearer
-  token; `QUICKSTART.md` covers systemd services for the runtime and the
-  tunnel client, local verification, and ChatGPT connector setup.
+  token; `QUICKSTART.md` covers local MCP setup, remote access via OpenAI
+  Secure MCP Tunnel or Cloudflare Tunnel (with OAuth 2.1 DCR + PKCE), systemd
+  services, and client setup.
 
 ## Active connected host (important for agents)
 
 The active execution target for this connection is a remote Linux VPS, not the
 user's phone, browser, or local computer. VPS project root:
-`/home/vps2/ai-execution-runtime`. Runtime service:
+`<path-to>/ai-execution-runtime` (the cloned repository directory). Runtime service:
 `ai-execution-runtime.service`. Local listener: `127.0.0.1:3001`. Use the
 connected VPS execution tools for commands and file operations. Read
 `VPS_CONTEXT.md` and `skills/vps-operator/SKILL.md` before operating the host.

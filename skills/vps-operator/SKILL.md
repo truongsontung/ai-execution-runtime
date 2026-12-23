@@ -13,7 +13,7 @@ not the local iPhone, browser, or computer used to chat. Commands sent through
 the VPS filesystem.
 
 Read `VPS_CONTEXT.md` at the repository root for the known deployment context.
-The default Runtime project directory is `/home/vps2/ai-execution-runtime`.
+The default Runtime project directory is the cloned `ai-execution-runtime` directory on the VPS.
 
 ## Tool selection
 
@@ -35,7 +35,7 @@ VPS execution.
 1. Confirm the target project and inspect `pwd`, `git status`, service state,
    and relevant configuration before changing anything.
 2. Keep work scoped to the project the user named. The default is
-   `/home/vps2/ai-execution-runtime`; do not touch unrelated projects or
+   the cloned `ai-execution-runtime` directory; do not touch unrelated projects or
    Research MCP unless explicitly requested.
 3. Use `read_only` for inspection, `workspace_write` for project edits, and
    request `full_access` with explicit approval only for host-level work such

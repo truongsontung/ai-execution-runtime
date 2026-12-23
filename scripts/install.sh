@@ -8,14 +8,14 @@ fail() { echo "ERROR: $*" >&2; exit 1; }
 command -v node >/dev/null 2>&1 || fail 'Node.js 20.12 or newer is required.'
 command -v npm >/dev/null 2>&1 || fail 'npm is required.'
 command -v openssl >/dev/null 2>&1 || fail 'openssl is required to generate a local MCP secret.'
-command -v bwrap >/dev/null 2>&1 || fail 'bubblewrap (bwrap) is required by the Codex execution sandbox.'
+command -v bwrap >/dev/null 2>&1 || fail 'bubblewrap (bwrap) is required by the Codex execution sandbox. Install it with your distro package manager (e.g. sudo apt-get install -y bubblewrap).'
 
 node -e 'const [a,b]=process.versions.node.split(".").map(Number); if(a<20 || (a===20 && b<12)) process.exit(1)' \
   || fail "Node.js 20.12+ required; found $(node --version)."
 
 CODEX_BIN="$(command -v codex || true)"
 if [ -z "$CODEX_BIN" ] && [ -x "$HOME/.local/bin/codex" ]; then CODEX_BIN="$HOME/.local/bin/codex"; fi
-[ -n "$CODEX_BIN" ] || fail 'Codex CLI not found on PATH. Install it and sign in with your own ChatGPT account first.'
+[ -n "$CODEX_BIN" ] || fail 'Codex CLI is not bundled with this repository and was not found on PATH (or ~/.local/bin/codex). Install OpenAI Codex CLI, run "codex login", and re-run scripts/install.sh. See QUICKSTART.md.'
 
 DEFAULT_WORKSPACE="$HOME/ai-execution-work"
 WORKSPACE_ROOT="${WORKSPACE_ROOT:-$DEFAULT_WORKSPACE}"
@@ -70,12 +70,16 @@ Installation checks passed.
 Next steps:
   1. Confirm your own Codex CLI sign-in: codex login status
   2. Start the runtime: npm start
-  3. In another terminal, configure your own OpenAI Secure MCP Tunnel:
-       export CONTROL_PLANE_API_KEY='your-own-runtime-key'
-       export TUNNEL_ID='your-own-tunnel-id'
-       scripts/setup-tunnel.sh
-       scripts/run-tunnel.sh
-  4. Add the tunnel's MCP endpoint to your own ChatGPT account.
+  3. Choose how to connect a client (full details in QUICKSTART.md):
+       - Local MCP (loopback): http://127.0.0.1:3001/mcp with Bearer MCP_AUTH_TOKEN
+       - Antigravity CLI client: agy mcp add --header "Authorization: Bearer <TOKEN>" vps http://127.0.0.1:3001/mcp
+       - OpenAI Secure MCP Tunnel (ChatGPT):
+           export CONTROL_PLANE_API_KEY='your-own-runtime-key'
+           export TUNNEL_ID='your-own-tunnel-id'
+           scripts/setup-tunnel.sh && scripts/run-tunnel.sh
+       - Cloudflare Tunnel + OAuth 2.1 DCR/PKCE (Gemini / remote HTTPS clients):
+           Set OAUTH_ISSUER_URL=https://your-mcp-domain.example in .env and point
+           cloudflared to http://127.0.0.1:3001
 
 This installer does not create a tunnel, use the maintainer's VPS, or provide
 an OpenAI account or usage allowance.

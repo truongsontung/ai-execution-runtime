@@ -8,7 +8,7 @@
 ## Identity and scope
 
 - Host role: remote Linux VPS used as the user's execution/work server.
-- Runtime project: `/home/vps2/ai-execution-runtime`.
+- Runtime project: `<path-to>/ai-execution-runtime` (the cloned repository directory on your VPS).
 - Runtime service: `ai-execution-runtime.service` (systemd user service).
 - Runtime HTTP listener: `127.0.0.1:3001` by default.
 - MCP transport endpoint path: `/mcp`. MCP is the protocol, not the machine type.
@@ -19,7 +19,7 @@
 
 1. Treat shell commands and file paths passed to the VPS execution tools as
    belonging to this remote VPS, not to the local client device.
-2. Use `/home/vps2/ai-execution-runtime` as the project directory for Runtime
+2. Use the cloned `ai-execution-runtime` repository directory as the project directory for Runtime
    source/configuration work unless the user names another project.
 3. Before host-wide operations, inspect the current service/configuration and
    use the appropriate elevated sandbox/approval path. Never assume `sudo`

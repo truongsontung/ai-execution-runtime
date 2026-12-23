@@ -2,6 +2,25 @@
   "name": "ai-execution-runtime",
   "version": "0.1.0",
   "description": "Operate a remote Linux VPS from ChatGPT and other AI agents through a permission-controlled execution runtime; powered by Codex CLI app-server over MCP.",
+  "license": "MIT",
+  "author": "Truong Son Tung",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/truongsontung/ai-execution-runtime.git"
+  },
+  "homepage": "https://github.com/truongsontung/ai-execution-runtime#readme",
+  "bugs": {
+    "url": "https://github.com/truongsontung/ai-execution-runtime/issues"
+  },
+  "keywords": [
+    "mcp",
+    "codex",
+    "sandbox",
+    "bubblewrap",
+    "oauth2",
+    "self-hosted",
+    "vps"
+  ],
   "private": true,
   "type": "module",
   "main": "src/index.js",

@@ -455,14 +455,19 @@ directly to MCP clients. Reading this README or the server source code is not a
 runtime prerequisite for an AI client to use the tools correctly; this README
 serves as project/operator documentation.
 
-## License
+## Connecting ChatGPT, Gemini, Claude, and other MCP clients
 
-This project is licensed under the [MIT License](LICENSE). You may use, copy,
-modify, merge, publish, distribute, sublicense and sell copies of the software,
-subject to the license conditions. The software is provided without warranty.
+Any MCP-compatible client can connect to this runtime over Streamable HTTP
+(`/mcp`):
 
+| Client | Transport & Auth | How to connect |
+| :--- | :--- | :--- |
+| **ChatGPT** | OpenAI Secure MCP Tunnel + static Bearer token (injected by `tunnel-client`) | Configure `scripts/setup-tunnel.sh` and `scripts/run-tunnel.sh`; set connector auth to **None** |
+| **Gemini** (Connected Apps / custom MCP) | Cloudflare Tunnel (HTTPS) + OAuth 2.1 DCR + PKCE | Set `OAUTH_ISSUER_URL`, add `https://<domain>/mcp`, approve `/authorize` with `MCP_AUTH_TOKEN` |
+| **Claude** (remote MCP connector / custom integration) | Cloudflare Tunnel (HTTPS) + OAuth 2.1 DCR + PKCE (or local HTTP/Bearer for local CLI/clients) | Same `https://<domain>/mcp` OAuth flow; leave Client ID/Secret empty so DCR registers automatically |
+| **Antigravity CLI (`agy`) & local MCP clients** | Loopback HTTP (`http://127.0.0.1:3001/mcp`) + static `Authorization: Bearer <MCP_AUTH_TOKEN>` | `agy mcp add --header "Authorization: Bearer <TOKEN>" vps http://127.0.0.1:3001/mcp` |
 
-## OAuth for Gemini and other remote MCP clients
+### OAuth 2.1 DCR + PKCE flow
 
 The HTTP MCP endpoint supports OAuth 2.1 Authorization Code with PKCE and
 Dynamic Client Registration. Configure `OAUTH_ISSUER_URL` to the stable public
@@ -472,9 +477,22 @@ HTTPS origin (without a trailing slash). The server publishes:
 - `/.well-known/oauth-authorization-server`
 - `/register`, `/authorize`, `/token`, and `/revoke`
 
-The authorization page requires the Runtime owner token (`MCP_AUTH_TOKEN`) as
-an explicit consent step. OAuth access tokens are short-lived, audience-bound
-to the configured `/mcp` resource, stored hashed at rest, and accepted alongside
-existing static Bearer tokens. Refresh tokens are persisted and retained across
-refreshes for Gemini Connected Apps persistent linking. The OAuth store defaults
-to `logs/oauth-store.json` with mode `0600`.
+When you add `https://<domain>/mcp` in Gemini or Claude, the client discovers
+the metadata, registers itself via `/register`, and opens `/authorize` in your
+browser. Enter your Runtime owner token (`MCP_AUTH_TOKEN`, read from `.env` via
+`sed -n 's/^MCP_AUTH_TOKEN=//p' .env`) on the consent page to approve access.
+The client then exchanges the authorization code and PKCE verifier at `/token`
+for a short-lived `access_token` and persisted `refresh_token` automatically.
+
+OAuth access tokens are short-lived, audience-bound to the configured `/mcp`
+resource, stored hashed at rest, and accepted alongside existing static Bearer
+tokens. Refresh tokens are persisted and retained across refreshes for
+persistent linking (including Gemini Connected Apps). The OAuth store defaults
+to `logs/oauth-store.json` with mode `0600`. See [QUICKSTART.md](QUICKSTART.md)
+for step-by-step setup and troubleshooting.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE). You may use, copy,
+modify, merge, publish, distribute, sublicense and sell copies of the software,
+subject to the license conditions. The software is provided without warranty.
