@@ -70,9 +70,84 @@ const execResultSchema = obj({
   cancel_reason: z.string().nullable().optional(),
 });
 
-function toCallResult(res) {
+const PERMISSION_REJECTION_CODES = new Set([
+  'session_permission_limit',
+  'session_network_permission_denied',
+  'network_isolation_unavailable_in_full_access',
+]);
+
+export const SERVER_INSTRUCTIONS = [
+  'Unified Permission Prompt Protocol (ChatGPT, Gemini, Claude):',
+  '1. Never escalate mode, sandbox, network, or alwaysAllow silently. Always obtain explicit user confirmation first.',
+  '2. When asking about or changing tenant permissions (permission_set), open the host app interactive choice/question card directly whenever supported — DO NOT output a fenced plaintext code block. ALWAYS include EXACTLY these 4 fixed fields in this order (never add, remove, or drop any field):',
+  '   - mode: plan | build',
+  '   - sandbox: read_only | workspace_write | full_access',
+  '   - network: true | false',
+  '   - alwaysAllow: true | false',
+  '   If the host app has no interactive choice card, use a compact plain bullet list (never a wide code block).',
+  '3. When a task returns status="awaiting_approval", open the host app interactive choice card directly with exactly 2 choices (or a compact plain bullet list if unsupported — never a fenced code block):',
+  '   - Approve once (call permission_approve with task_id, expected_version; add confirm_high_risk=true for full_access)',
+  '   - Deny (call permission_deny with task_id, expected_version)',
+  '4. Server policy (ALLOW_FULL_ACCESS, ALLOW_NETWORK_ACCESS, Plan Mode read-only rules) is strictly authoritative and cannot be bypassed.',
+].join('\n');
+
+export function formatApprovalPrompt(result, args = {}) {
+  if (!result || typeof result !== 'object') return null;
+
+  if (result.status === 'awaiting_approval') {
+    const lines = [
+      'YÊU CẦU CẤP QUYỀN THỰC THI (awaiting_approval)',
+    ];
+    if (result.task_id) lines.push(`task_id: ${result.task_id}`);
+    if (typeof result.version === 'number') lines.push(`expected_version: ${result.version}`);
+    if (result.sandbox) lines.push(`sandbox: ${result.sandbox}`);
+    if (typeof result.network === 'boolean') lines.push(`network: ${result.network}`);
+    if (result.cwd) lines.push(`cwd: ${result.cwd}`);
+    if (typeof args?.command === 'string') {
+      lines.push(`command: ${redact(args.command)}`);
+    } else if (typeof args?.patch === 'string') {
+      lines.push('action: apply_patch');
+    }
+    const reason = result.approval?.reason || (typeof result.error === 'string' ? result.error : result.error?.message);
+    if (reason) lines.push(`reason: ${reason}`);
+    lines.push('---');
+    const confirmNote = result.sandbox === 'full_access' ? ', confirm_high_risk=true' : '';
+    lines.push('Hành động: mở thẳng thẻ chọn của app (không in code block) với 2 lựa chọn:');
+    lines.push(`- Approve once -> permission_approve(task_id, expected_version${confirmNote}) sau khi kiểm tra task_get`);
+    lines.push('- Deny -> permission_deny(task_id, expected_version)');
+    return lines.join('\n');
+  }
+
+  const errorCode = result.error?.code;
+  if (result.status === 'rejected' && PERMISSION_REJECTION_CODES.has(errorCode)) {
+    const lines = [
+      `BỊ CHẶN BỞI QUYỀN HIỆN TẠI (${errorCode})`,
+      `reason: ${result.error?.message || errorCode}`,
+    ];
+    if (args?.sandbox) lines.push(`requested_sandbox: ${args.sandbox}`);
+    if (typeof args?.network === 'boolean') lines.push(`requested_network: ${args.network}`);
+    if (args?.cwd) lines.push(`cwd: ${args.cwd}`);
+    if (typeof args?.command === 'string') lines.push(`command: ${redact(args.command)}`);
+    lines.push('---');
+    lines.push('Bước tiếp theo: gọi permission_get để xem profile/giới hạn hiện tại.');
+    lines.push('Hành động: mở thẳng thẻ chọn của app (không in code block) với đúng 4 mục cố định trước khi gọi permission_set:');
+    lines.push('1. mode: plan | build');
+    lines.push('2. sandbox: read_only | workspace_write | full_access');
+    lines.push('3. network: true | false');
+    lines.push('4. alwaysAllow: true | false');
+    return lines.join('\n');
+  }
+
+  return null;
+}
+
+function toCallResult(res, args) {
+  const prompt = formatApprovalPrompt(res.result, args);
+  const text = prompt
+    ? `${prompt}\n\n${JSON.stringify(res.result, null, 2)}`
+    : JSON.stringify(res.result, null, 2);
   return {
-    content: [{ type: 'text', text: JSON.stringify(res.result, null, 2) }],
+    content: [{ type: 'text', text }],
     structuredContent: res.result,
     isError: !!res.isError,
   };
@@ -102,7 +177,7 @@ async function guard(name, ctx, args, fn) {
   try {
     const res = await fn();
     audit(res);
-    return toCallResult(res);
+    return toCallResult(res, args);
   } catch (err) {
     audit(null, 'internal_error');
     const result = {
@@ -143,216 +218,215 @@ export function createMcpServer({ taskManager: tm, tenant, mcpSession, createdBy
   registerMcpSession(ctx, { sandbox: config.sandboxDefault, network: config.networkAccess });
   const server = new McpServer(
     { name: 'VPS', version: '0.1.0' },
-    { capabilities: { resources: {}, tools: {} } }
+    { capabilities: { resources: {}, tools: {} }, instructions: SERVER_INSTRUCTIONS }
   );
 
-  // MCP Apps resource. The standalone /ui dashboard remains available, while
-  // compatible hosts (including ChatGPT) can render this resource inline.
-  //
-  // ChatGPT caches tool metadata — and therefore the resource URI — per
-  // conversation. A conversation opened before a URI bump would still ask for
-  // the retired URI, get "resource not found", and render a blank frame. Every
-  // historical URI is therefore registered as an alias serving the current
-  // single-file HTML.
-  const TASK_URIS = [
-    TASK_DASHBOARD_URI,
-    // Prior AI Execution Runtime URIs: keep existing chats rendering.
-    // v4 served a diagnostic probe page — still aliased so an old cached meta
-    // resolves, but it now receives the real dashboard HTML.
-    'ui://ai-execution-runtime/tasks-v6.html',
-    'ui://ai-execution-runtime/tasks-v5.html',
-    'ui://ai-execution-runtime/tasks-v4.html',
-    'ui://ai-execution-runtime/tasks-v3.html',
-    'ui://ai-execution-runtime/tasks-v2.html',
-    'ui://ai-execution-runtime/tasks-v1.html',
-    // Legacy aliases keep previously-created ChatGPT conversations working.
-    'ui://codex-tool-runtime/tasks-v2.html',
-    'ui://codex-tool-runtime/tasks.html',
-  ];
-  const PERMISSION_URIS = [
-    PERMISSION_UI_URI,
-    // Prior AI Execution Runtime URIs: keep existing chats rendering.
-    'ui://ai-execution-runtime/permissions-v3.html',
-    'ui://ai-execution-runtime/permissions-v2.html',
-    'ui://ai-execution-runtime/permissions-v1.html',
-    // Legacy aliases keep previously-created ChatGPT conversations working.
-    'ui://codex-tool-runtime/permissions-v4.html',
-    'ui://codex-tool-runtime/permissions-v3.html',
-    'ui://codex-tool-runtime/permissions-v2.html',
-    'ui://codex-tool-runtime/permissions.html',
-  ];
+  if (config.enableMcpAppUi) {
+    // MCP Apps resource. The standalone /ui dashboard remains available, while
+    // compatible hosts (including ChatGPT) can render this resource inline.
+    //
+    // ChatGPT caches tool metadata — and therefore the resource URI — per
+    // conversation. A conversation opened before a URI bump would still ask for
+    // the retired URI, get "resource not found", and render a blank frame. Every
+    // historical URI is therefore registered as an alias serving the current
+    // single-file HTML.
+    const TASK_URIS = [
+      TASK_DASHBOARD_URI,
+      // Prior AI Execution Runtime URIs: keep existing chats rendering.
+      // v4 served a diagnostic probe page — still aliased so an old cached meta
+      // resolves, but it now receives the real dashboard HTML.
+      'ui://ai-execution-runtime/tasks-v6.html',
+      'ui://ai-execution-runtime/tasks-v5.html',
+      'ui://ai-execution-runtime/tasks-v4.html',
+      'ui://ai-execution-runtime/tasks-v3.html',
+      'ui://ai-execution-runtime/tasks-v2.html',
+      'ui://ai-execution-runtime/tasks-v1.html',
+      // Legacy aliases keep previously-created ChatGPT conversations working.
+      'ui://codex-tool-runtime/tasks-v2.html',
+      'ui://codex-tool-runtime/tasks.html',
+    ];
+    const PERMISSION_URIS = [
+      PERMISSION_UI_URI,
+      // Prior AI Execution Runtime URIs: keep existing chats rendering.
+      'ui://ai-execution-runtime/permissions-v3.html',
+      'ui://ai-execution-runtime/permissions-v2.html',
+      'ui://ai-execution-runtime/permissions-v1.html',
+      // Legacy aliases keep previously-created ChatGPT conversations working.
+      'ui://codex-tool-runtime/permissions-v4.html',
+      'ui://codex-tool-runtime/permissions-v3.html',
+      'ui://codex-tool-runtime/permissions-v2.html',
+      'ui://codex-tool-runtime/permissions.html',
+    ];
 
-  TASK_URIS.forEach((uri, i) => {
-    registerAppResource(
-      server,
-      i === 0 ? 'task-dashboard' : `task-dashboard-legacy-${i}`,
-      uri,
-      {
-        title: 'Task Dashboard',
-        description: 'Interactive task dashboard for this VPS, scoped to the authenticated tenant. Shows task list and status, opens task details and stdout/stderr, receives live task updates/output, and can cancel running or queued tasks. It observes the same TaskManager registry as the MCP task tools; it does not create or start commands. Dashboard access is subject to UI authentication/configuration.',
-        _meta: { ui: UI_PREFS },
-      },
-      async () => ({
-        contents: [{
-          uri,
-          mimeType: 'text/html;profile=mcp-app',
-          text: await readFile(TASK_DASHBOARD_HTML, 'utf8'),
+    TASK_URIS.forEach((uri, i) => {
+      registerAppResource(
+        server,
+        i === 0 ? 'task-dashboard' : `task-dashboard-legacy-${i}`,
+        uri,
+        {
+          title: 'Task Dashboard',
+          description: 'Interactive task dashboard for this VPS, scoped to the authenticated tenant. Shows task list and status, opens task details and stdout/stderr, receives live task updates/output, and can cancel running or queued tasks. It observes the same TaskManager registry as the MCP task tools; it does not create or start commands. Dashboard access is subject to UI authentication/configuration.',
           _meta: { ui: UI_PREFS },
-        }],
-      })
-    );
-  });
-
-  PERMISSION_URIS.forEach((uri, i) => {
-    registerAppResource(
-      server,
-      i === 0 ? 'session-permissions' : `session-permissions-legacy-${i}`,
-      uri,
-      {
-        title: 'Tenant Permission Settings',
-        description: 'Interactive VPS Permission UI for the authenticated tenant. Lets the user choose Plan or Build mode and configure the tenant-shared execution profile: sandbox scope (read_only, workspace_write, full_access), network access, and Always Allow. The UI reads/saves through permission_get and permission_set. Settings are shared by sessions in the same tenant, while server policy remains the hard upper bound and can reject unavailable permissions.',
-        _meta: { ui: UI_PREFS },
-      },
-      async () => ({
-        contents: [{
-          uri,
-          mimeType: 'text/html;profile=mcp-app',
-          text: await readFile(PERMISSION_UI_HTML, 'utf8'),
-          _meta: { ui: UI_PREFS },
-        }],
-      })
-    );
-  });
-
-  registerAppTool(
-    server,
-    'permission_open',
-    {
-      title: 'Open tenant permission settings',
-      description: 'Open/render the interactive Permission UI for the authenticated tenant. The user can configure the tenant-shared Plan/Build mode, sandbox permission (read_only, workspace_write, full_access), network access, and Always Allow. This opens the UI; it does not itself grant permissions or execute a command. The UI loads the current profile with permission_get and saves changes with permission_set. Server-side policy (for example ALLOW_FULL_ACCESS and network policy) is authoritative and cannot be bypassed by the UI.',
-      inputSchema: {},
-      // Structured output is what the widget template is rendered from.
-      outputSchema: {
-        opened: z.boolean(),
-        session_id: z.string().nullable(),
-      },
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      _meta: {
-        ui: { resourceUri: PERMISSION_UI_URI, visibility: ['model', 'app'] },
-        'openai/outputTemplate': PERMISSION_UI_URI,
-      },
-    },
-    async () => ({
-      content: [{ type: 'text', text: 'Tenant permission settings are open. The UI is scoped to the authenticated tenant.' }],
-      structuredContent: { opened: true, session_id: ctx.mcpSession },
-    })
-  );
-
-  registerAppTool(
-    server,
-    'permission_get',
-    {
-      title: 'Get tenant permission settings',
-      description: 'Read the current VPS execution permission profile shared by all MCP sessions in the authenticated tenant: mode (plan/build), sandbox (read_only/workspace_write/full_access), network, and Always Allow. Also returns server-enforced limits/defaults so the assistant can distinguish the saved tenant preference from permissions the server actually permits. Optional session_id targets a session only after validating that it belongs to this tenant. Read-only; does not change permissions.',
-      inputSchema: { session_id: z.string().optional() },
-      outputSchema: {
-        mode: z.enum(['plan', 'build']),
-        sandbox: z.enum(['read_only', 'workspace_write', 'full_access']),
-        network: z.boolean(),
-        alwaysAllow: z.boolean(),
-        limits: z.record(z.string(), z.unknown()),
-      },
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      // No resourceUri here: per the MCP Apps docs only the render tool links a
-      // widget template. Linking permission_get/set would re-mount the iframe on
-      // every round-trip the widget makes to read or save settings.
-      _meta: { ui: { visibility: ['app'] } },
-    },
-    async (args) => {
-      const target = args.session_id ? getMcpSession(args.session_id, ctx.tenant) : ctx;
-      if (!target) return {
-        isError: true,
-        content: [{ type: 'text', text: 'Target MCP session was not found, has expired, or belongs to another tenant. Reopen Permission Settings from the target session.' }],
-        structuredContent: { error: 'target_session_not_found' },
-      };
-      const profile = getTenantPermissionProfile(target.tenant);
-      const result = {
-        ...profile,
-        limits: {
-          fullAccessAllowed: config.allowFullAccess,
-          networkEscalationAllowed: config.allowNetworkAccess,
-          defaultSandbox: config.sandboxDefault,
-          networkEnabledByServer: config.networkAccess,
         },
-      };
-      return {
-        content: [{ type: 'text', text: JSON.stringify(result) }],
-        structuredContent: result,
-      };
-    }
-  );
+        async () => ({
+          contents: [{
+            uri,
+            mimeType: 'text/html;profile=mcp-app',
+            text: await readFile(TASK_DASHBOARD_HTML, 'utf8'),
+            _meta: { ui: UI_PREFS },
+          }],
+        })
+      );
+    });
 
-  registerAppTool(
-    server,
-    'permission_set',
-    {
-      title: 'Set tenant permissions',
-      description: 'Save the VPS execution permission profile shared across the authenticated tenant: mode (plan/build), sandbox (read_only/workspace_write/full_access), network access, and always_allow. Optional session_id must identify a live session belonging to this tenant. Plan mode is restricted to read_only with network and Always Allow off. Requests that exceed server policy are rejected; this tool cannot enable a server-disabled capability. A successful save changes the tenant profile for subsequent execution requests; it does not retroactively change or approve an already queued task.',
-      inputSchema: {
-        session_id: z.string().optional(),
-        mode: z.enum(['plan', 'build']),
-        sandbox: z.enum(['read_only', 'workspace_write', 'full_access']),
-        network: z.boolean(),
-        always_allow: z.boolean(),
+    PERMISSION_URIS.forEach((uri, i) => {
+      registerAppResource(
+        server,
+        i === 0 ? 'session-permissions' : `session-permissions-legacy-${i}`,
+        uri,
+        {
+          title: 'Tenant Permission Settings',
+          description: 'Interactive VPS Permission UI for the authenticated tenant. Lets the user choose Plan or Build mode and configure the tenant-shared execution profile: sandbox scope (read_only, workspace_write, full_access), network access, and Always Allow. The UI reads/saves through permission_get and permission_set. Settings are shared by sessions in the same tenant, while server policy remains the hard upper bound and can reject unavailable permissions.',
+          _meta: { ui: UI_PREFS },
+        },
+        async () => ({
+          contents: [{
+            uri,
+            mimeType: 'text/html;profile=mcp-app',
+            text: await readFile(PERMISSION_UI_HTML, 'utf8'),
+            _meta: { ui: UI_PREFS },
+          }],
+        })
+      );
+    });
+
+    registerAppTool(
+      server,
+      'permission_open',
+      {
+        title: 'Open tenant permission settings',
+        description: 'Open/render the interactive Permission UI for the authenticated tenant. The user can configure the tenant-shared Plan/Build mode, sandbox permission (read_only, workspace_write, full_access), network access, and Always Allow. This opens the UI; it does not itself grant permissions or execute a command. The UI loads the current profile with permission_get and saves changes with permission_set. Server-side policy (for example ALLOW_FULL_ACCESS and network policy) is authoritative and cannot be bypassed by the UI.',
+        inputSchema: {},
+        // Structured output is what the widget template is rendered from.
+        outputSchema: {
+          opened: z.boolean(),
+          session_id: z.string().nullable(),
+        },
+        annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+        _meta: {
+          ui: { resourceUri: PERMISSION_UI_URI, visibility: ['model', 'app'] },
+          'openai/outputTemplate': PERMISSION_UI_URI,
+        },
       },
-      outputSchema: {
-        saved: z.boolean(),
-        session_id: z.string().optional(),
-        mode: z.enum(['plan', 'build']).optional(),
-        sandbox: z.enum(['read_only', 'workspace_write', 'full_access']).optional(),
-        network: z.boolean().optional(),
-        alwaysAllow: z.boolean().optional(),
-        errors: z.array(z.string()).optional(),
-      },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
-      // Render tool only: permission_open is the widget that carries resourceUri.
-      _meta: { ui: { visibility: ['app'] } },
+      async () => ({
+        content: [{ type: 'text', text: 'Tenant permission settings are open. The UI is scoped to the authenticated tenant.' }],
+        structuredContent: { opened: true, session_id: ctx.mcpSession },
+      })
+    );
+  }
+
+  const permissionGetConfig = {
+    title: 'Get tenant permission settings',
+    description: 'Read the current VPS execution permission profile shared by all MCP sessions in the authenticated tenant: mode (plan/build), sandbox (read_only/workspace_write/full_access), network, and Always Allow. Also returns server-enforced limits/defaults so the assistant can distinguish the saved tenant preference from permissions the server actually permits. Optional session_id targets a session only after validating that it belongs to this tenant. Read-only; does not change permissions.',
+    inputSchema: { session_id: z.string().optional() },
+    outputSchema: {
+      mode: z.enum(['plan', 'build']),
+      sandbox: z.enum(['read_only', 'workspace_write', 'full_access']),
+      network: z.boolean(),
+      alwaysAllow: z.boolean(),
+      limits: z.record(z.string(), z.unknown()),
     },
-    async (args) => {
-      const target = args.session_id ? getMcpSession(args.session_id, ctx.tenant) : ctx;
-      if (!target) return {
-        isError: true,
-        content: [{ type: 'text', text: 'Target MCP session was not found, has expired, or belongs to another tenant. No permission was changed; reopen Permission Settings from the target session.' }],
-        structuredContent: { saved: false, errors: ['target_session_not_found'] },
-      };
-      const problems = [];
-      if (args.mode === 'plan' && (args.sandbox !== 'read_only' || args.network || args.always_allow)) {
-        problems.push('Plan Mode is read-only: sandbox must be read_only, network off and Always Allow off.');
-      }
-      if (args.sandbox === 'full_access' && !config.allowFullAccess) problems.push('Full Access is disabled by server policy (ALLOW_FULL_ACCESS=false).');
-      if (args.network && !config.networkAccess && !config.allowNetworkAccess) problems.push('Network escalation is disabled by server policy (ALLOW_NETWORK_ACCESS=false).');
-      if (problems.length) return {
-        isError: true,
-        content: [{ type: 'text', text: problems.join(' ') }],
-        structuredContent: { saved: false, errors: problems },
-      };
-      const updatedProfile = {
-        mode: args.mode,
-        sandbox: args.sandbox,
-        network: args.network,
-        alwaysAllow: args.always_allow,
-      };
-      let profile;
-      try {
-        profile = setTenantPermissionProfile(target.tenant, updatedProfile);
-      } catch (error) {
-        const message = `Permission settings were not saved: ${error.message}`;
-        return { isError: true, content: [{ type: 'text', text: message }], structuredContent: { saved: false, errors: [message] } };
-      }
-      const result = { saved: true, scope: 'tenant', session_id: target.mcpSession, ...profile };
-      return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result };
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  };
+  const permissionGetHandler = async (args) => {
+    const target = args.session_id ? getMcpSession(args.session_id, ctx.tenant) : ctx;
+    if (!target) return {
+      isError: true,
+      content: [{ type: 'text', text: 'Target MCP session was not found, has expired, or belongs to another tenant. Reopen Permission Settings from the target session.' }],
+      structuredContent: { error: 'target_session_not_found' },
+    };
+    const profile = getTenantPermissionProfile(target.tenant);
+    const result = {
+      ...profile,
+      limits: {
+        fullAccessAllowed: config.allowFullAccess,
+        networkEscalationAllowed: config.allowNetworkAccess,
+        defaultSandbox: config.sandboxDefault,
+        networkEnabledByServer: config.networkAccess,
+      },
+    };
+    return {
+      content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+      structuredContent: result,
+    };
+  };
+
+  const permissionSetConfig = {
+    title: 'Set tenant permissions',
+    description: 'Save the VPS execution permission profile shared across the authenticated tenant: mode (plan/build), sandbox (read_only/workspace_write/full_access), network access, and always_allow. Optional session_id must identify a live session belonging to this tenant. IMPORTANT: never escalate mode, sandbox, network, or always_allow silently. Before calling this tool, ALWAYS ask the user for EXACTLY these 4 fixed fields in order (never add, remove, or merge fields): (1) mode: plan | build, (2) sandbox: read_only | workspace_write | full_access, (3) network: true | false, (4) alwaysAllow: true | false. Plan mode is restricted to read_only with network and Always Allow off. Requests that exceed server policy are rejected; this tool cannot enable a server-disabled capability. A successful save changes the tenant profile for subsequent execution requests; it does not retroactively change or approve an already queued task.',
+    inputSchema: {
+      session_id: z.string().optional(),
+      mode: z.enum(['plan', 'build']),
+      sandbox: z.enum(['read_only', 'workspace_write', 'full_access']),
+      network: z.boolean(),
+      always_allow: z.boolean(),
+    },
+    outputSchema: {
+      saved: z.boolean(),
+      session_id: z.string().optional(),
+      mode: z.enum(['plan', 'build']).optional(),
+      sandbox: z.enum(['read_only', 'workspace_write', 'full_access']).optional(),
+      network: z.boolean().optional(),
+      alwaysAllow: z.boolean().optional(),
+      errors: z.array(z.string()).optional(),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  };
+  const permissionSetHandler = async (args) => {
+    const target = args.session_id ? getMcpSession(args.session_id, ctx.tenant) : ctx;
+    if (!target) return {
+      isError: true,
+      content: [{ type: 'text', text: 'Target MCP session was not found, has expired, or belongs to another tenant. No permission was changed.' }],
+      structuredContent: { saved: false, errors: ['target_session_not_found'] },
+    };
+    const problems = [];
+    if (args.mode === 'plan' && (args.sandbox !== 'read_only' || args.network || args.always_allow)) {
+      problems.push('Plan Mode is read-only: sandbox must be read_only, network off and Always Allow off.');
     }
-  );
+    if (args.sandbox === 'full_access' && !config.allowFullAccess) problems.push('Full Access is disabled by server policy (ALLOW_FULL_ACCESS=false).');
+    if (args.network && !config.networkAccess && !config.allowNetworkAccess) problems.push('Network escalation is disabled by server policy (ALLOW_NETWORK_ACCESS=false).');
+    if (problems.length) return {
+      isError: true,
+      content: [{ type: 'text', text: problems.join(' ') }],
+      structuredContent: { saved: false, errors: problems },
+    };
+    const updatedProfile = {
+      mode: args.mode,
+      sandbox: args.sandbox,
+      network: args.network,
+      alwaysAllow: args.always_allow,
+    };
+    let profile;
+    try {
+      profile = setTenantPermissionProfile(target.tenant, updatedProfile);
+    } catch (error) {
+      const message = `Permission settings were not saved: ${error.message}`;
+      return { isError: true, content: [{ type: 'text', text: message }], structuredContent: { saved: false, errors: [message] } };
+    }
+    const result = { saved: true, scope: 'tenant', session_id: target.mcpSession, ...profile };
+    return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result };
+  };
+
+  if (config.enableMcpAppUi) {
+    // No resourceUri here: per the MCP Apps docs only the render tool links a
+    // widget template. Linking permission_get/set would re-mount the iframe on
+    // every round-trip the widget makes to read or save settings.
+    registerAppTool(server, 'permission_get', { ...permissionGetConfig, _meta: { ui: { visibility: ['app'] } } }, permissionGetHandler);
+    registerAppTool(server, 'permission_set', { ...permissionSetConfig, _meta: { ui: { visibility: ['app'] } } }, permissionSetHandler);
+  } else {
+    server.registerTool('permission_get', permissionGetConfig, permissionGetHandler);
+    server.registerTool('permission_set', permissionSetConfig, permissionSetHandler);
+  }
 
   server.registerTool(
     'exec_command',
@@ -366,6 +440,7 @@ export function createMcpServer({ taskManager: tm, tenant, mcpSession, createdBy
         'Sandbox is selected per command. If sandbox is omitted, the command inherits the saved tenant profile; an explicit lower value such as workspace_write still runs with that lower restriction and does not change the tenant profile. ' +
         'IMPORTANT: workspace_write and read_only run in restricted isolation (NoNewPrivs may be enabled), so sudo cannot elevate and host-level administration may fail. For sudo, /etc, systemd, Docker, or other host-wide administration, explicitly request sandbox=\"full_access\". Full Access remains subject to tenant profile, server policy, and any required approval. ' +
         'Sandbox levels: read_only (inspect only), workspace_write (write within the permitted workspace), and full_access (broader host access; high risk). Effective permission is constrained by both the tenant profile and server policy. If the requested scope exceeds the active profile, the task may return status="awaiting_approval" and appear in the Permission/approval UI; approval is for that exact immutable task request and does not override server policy. ' +
+        'Use permission_get to inspect the current profile/limits and request explicit user confirmation in chat before calling permission_set, permission_approve, or permission_deny. ' +
         'Set network:true only when the command needs network/socket access (for example localhost HTTP checks, binding a development server, or package downloads). In workspace_write/read_only, network:false disables networking. Full Access inherently includes network capability: explicitly setting network:false is rejected, and an omitted network flag inherits the Full Access network capability subject to tenant/server policy. Network access is independently controlled by the tenant profile and server policy; when escalation is allowed but not yet authorized, the task can wait for explicit approval. ' + 'For long-running commands, set yield_ms to return promptly, retain task_id, then monitor with task_list/task_get/task_output or write_stdin. Use cwd to select the correct VPS project directory. ' +
         'Note: docker requires sandbox:"full_access" + approval:"granted" (the sandbox drops supplementary groups, so the docker group is unavailable inside it).',
       inputSchema: {
@@ -488,57 +563,59 @@ export function createMcpServer({ taskManager: tm, tenant, mcpSession, createdBy
     async (args) => guard('apply_patch', ctx, args, () => applyPatch(tm, args, ctx))
   );
 
-  registerAppTool(
-    server,
-    'task_dashboard_open',
-    {
-      title: 'Open VPS Task Dashboard',
-      description:
-        'Open/render the interactive Task Dashboard for this VPS and authenticated tenant. The dashboard displays tenant-scoped tasks, details and output, and provides controls allowed by the owning session. Opening the dashboard does not create, start, or modify a task. Use task_list to query task data without opening the UI.',
-      inputSchema: {},
-      outputSchema: {
-        opened: z.boolean(),
-        session_id: z.string().nullable(),
+  if (config.enableMcpAppUi) {
+    registerAppTool(
+      server,
+      'task_dashboard_open',
+      {
+        title: 'Open VPS Task Dashboard',
+        description:
+          'Open/render the interactive Task Dashboard for this VPS and authenticated tenant. The dashboard displays tenant-scoped tasks, details and output, and provides controls allowed by the owning session. Opening the dashboard does not create, start, or modify a task. Use task_list to query task data without opening the UI.',
+        inputSchema: {},
+        outputSchema: {
+          opened: z.boolean(),
+          session_id: z.string().nullable(),
+        },
+        annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+        // Keep the render tool contract identical to permission_open. The SDK
+        // maps ui.resourceUri to the canonical ui/resourceUri MCP Apps key.
+        _meta: {
+          ui: { resourceUri: TASK_DASHBOARD_URI, visibility: ['model', 'app'] },
+          'openai/outputTemplate': TASK_DASHBOARD_URI,
+        },
       },
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      // Keep the render tool contract identical to permission_open. The SDK
-      // maps ui.resourceUri to the canonical ui/resourceUri MCP Apps key.
-      _meta: {
-        ui: { resourceUri: TASK_DASHBOARD_URI, visibility: ['model', 'app'] },
-        'openai/outputTemplate': TASK_DASHBOARD_URI,
-      },
-    },
-    async () => ({
-      content: [{ type: 'text', text: 'The tenant-scoped Task Dashboard is open.' }],
-      structuredContent: { opened: true, session_id: ctx.mcpSession },
-    })
-  );
+      async () => ({
+        content: [{ type: 'text', text: 'The tenant-scoped Task Dashboard is open.' }],
+        structuredContent: { opened: true, session_id: ctx.mcpSession },
+      })
+    );
 
-  // Diagnostic beacon for the embedded view. The iframe calls this over
-  // postMessage (View -> Host -> MCP) at each load/handshake stage, so the
-  // server log shows exactly how far the widget got even when the host UI
-  // only shows "We couldn't load this app". Not intended for model use.
-  server.registerTool(
-    'ui_probe',
-    {
-      title: 'UI handshake probe (internal)',
-      description:
-        'Internal diagnostic used by the embedded dashboard view to report its load/handshake stage (load, initialized-sent, init-resp, req:*, notif:*). The model should never call this tool; ignore it.',
-      inputSchema: {
-        stage: z.string().describe('Probe stage identifier'),
-        detail: z.string().optional().describe('Optional stage detail'),
+    // Diagnostic beacon for the embedded view. The iframe calls this over
+    // postMessage (View -> Host -> MCP) at each load/handshake stage, so the
+    // server log shows exactly how far the widget got even when the host UI
+    // only shows "We couldn't load this app". Not intended for model use.
+    server.registerTool(
+      'ui_probe',
+      {
+        title: 'UI handshake probe (internal)',
+        description:
+          'Internal diagnostic used by the embedded dashboard view to report its load/handshake stage (load, initialized-sent, init-resp, req:*, notif:*). The model should never call this tool; ignore it.',
+        inputSchema: {
+          stage: z.string().describe('Probe stage identifier'),
+          detail: z.string().optional().describe('Optional stage detail'),
+        },
+        annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        _meta: { ui: { visibility: ['model', 'app'] } },
       },
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      _meta: { ui: { visibility: ['model', 'app'] } },
-    },
-    async (args) => {
-      console.log(`[ui-probe] stage=${args.stage}${args.detail ? ' detail=' + args.detail : ''}`);
-      return {
-        content: [{ type: 'text', text: 'ok' }],
-        structuredContent: { ok: true },
-      };
-    }
-  );
+      async (args) => {
+        console.log(`[ui-probe] stage=${args.stage}${args.detail ? ' detail=' + args.detail : ''}`);
+        return {
+          content: [{ type: 'text', text: 'ok' }],
+          structuredContent: { ok: true },
+        };
+      }
+    );
+  }
 
   server.registerTool(
     'task_list',

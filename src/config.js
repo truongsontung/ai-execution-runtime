@@ -76,6 +76,9 @@ export const config = {
   // Dashboard
   uiToken: env.UI_TOKEN || '',
   uiTenant: env.UI_TENANT || 'default',
+  // Embedded MCP App UI (ChatGPT widgets). Disabled by default so ChatGPT,
+  // Gemini, and Claude share the same standard tool + code-block approval flow.
+  enableMcpAppUi: bool(env.ENABLE_MCP_APP_UI, false),
 
   // OpenAI Secure MCP Tunnel
   tunnelId: env.TUNNEL_ID || '',
