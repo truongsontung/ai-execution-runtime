@@ -39,7 +39,9 @@ test('ENABLE_MCP_APP_UI=false hides App UI tools and exposes permission_get/perm
 
     const got = await tools.permission_get.handler({});
     assert.equal(got.structuredContent.limits.fullAccessAllowed, false);
-    assert.equal(got.structuredContent.limits.networkEscalationAllowed, false);
+    assert.equal(got.structuredContent.limits.networkAllowed, false);
+    assert.equal(got.structuredContent.limits.defaultNetworkAccess, false);
+    assert.equal(got.structuredContent.limits.networkEnabledByServer, undefined);
 
     const planInvalid = await tools.permission_set.handler({
       mode: 'plan',

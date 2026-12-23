@@ -347,12 +347,19 @@ export function createMcpServer({ taskManager: tm, tenant, mcpSession, createdBy
     const profile = getTenantPermissionProfile(target.tenant);
     const result = {
       ...profile,
-      limits: {
-        fullAccessAllowed: config.allowFullAccess,
-        networkEscalationAllowed: config.allowNetworkAccess,
-        defaultSandbox: config.sandboxDefault,
-        networkEnabledByServer: config.networkAccess,
-      },
+      limits: config.enableMcpAppUi
+        ? {
+            fullAccessAllowed: config.allowFullAccess,
+            networkEscalationAllowed: config.allowNetworkAccess,
+            defaultSandbox: config.sandboxDefault,
+            networkEnabledByServer: config.networkAccess,
+          }
+        : {
+            fullAccessAllowed: config.allowFullAccess,
+            networkAllowed: config.networkAccess || config.allowNetworkAccess,
+            defaultSandbox: config.sandboxDefault,
+            defaultNetworkAccess: config.networkAccess,
+          },
     };
     return {
       content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
