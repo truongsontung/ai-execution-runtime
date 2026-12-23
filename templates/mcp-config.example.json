@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "ai-execution-runtime": {
+      "url": "http://127.0.0.1:3001/mcp",
+      "headers": {
+        "Authorization": "Bearer <REPLACE_WITH_MCP_AUTH_TOKEN>"
+      }
+    }
+  }
+}
