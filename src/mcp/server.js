@@ -79,13 +79,12 @@ const PERMISSION_REJECTION_CODES = new Set([
 export const SERVER_INSTRUCTIONS = [
   'Unified Permission Prompt Protocol (ChatGPT, Gemini, Claude):',
   '1. Never escalate mode, sandbox, network, or alwaysAllow silently. Always obtain explicit user confirmation first.',
-  '2. When asking about or changing tenant permissions (permission_set), open the host app interactive choice/question card directly whenever supported — DO NOT output a fenced plaintext code block. ALWAYS include EXACTLY these 4 fixed fields in this order (never add, remove, or drop any field):',
+  '2. There is no server-side Permission UI tool. When asking about or changing tenant permissions (permission_set), DO NOT look for a UI tool and DO NOT output a fenced plaintext code block. Use your host app native question/choice tool if available, or a compact plain bullet list. ALWAYS include EXACTLY these 4 fixed fields in this order (never add, remove, or drop any field):',
   '   - mode: plan | build',
   '   - sandbox: read_only | workspace_write | full_access',
   '   - network: true | false',
   '   - alwaysAllow: true | false',
-  '   If the host app has no interactive choice card, use a compact plain bullet list (never a wide code block).',
-  '3. When a task returns status="awaiting_approval", open the host app interactive choice card directly with exactly 2 choices (or a compact plain bullet list if unsupported — never a fenced code block):',
+  '3. When a task returns status="awaiting_approval", ask using your host app native question/choice tool (or a compact plain bullet list if unsupported — never a fenced code block) with exactly 2 choices:',
   '   - Approve once (call permission_approve with task_id, expected_version; add confirm_high_risk=true for full_access)',
   '   - Deny (call permission_deny with task_id, expected_version)',
   '4. Server policy (ALLOW_FULL_ACCESS, ALLOW_NETWORK_ACCESS, Plan Mode read-only rules) is strictly authoritative and cannot be bypassed.',
@@ -342,7 +341,7 @@ export function createMcpServer({ taskManager: tm, tenant, mcpSession, createdBy
     const target = args.session_id ? getMcpSession(args.session_id, ctx.tenant) : ctx;
     if (!target) return {
       isError: true,
-      content: [{ type: 'text', text: 'Target MCP session was not found, has expired, or belongs to another tenant. Reopen Permission Settings from the target session.' }],
+      content: [{ type: 'text', text: 'Target MCP session was not found, has expired, or belongs to another tenant. Call permission_get without session_id from the target session.' }],
       structuredContent: { error: 'target_session_not_found' },
     };
     const profile = getTenantPermissionProfile(target.tenant);
@@ -439,7 +438,7 @@ export function createMcpServer({ taskManager: tm, tenant, mcpSession, createdBy
         'Long-running commands return status="running" with a task_id before they finish — use write_stdin or task_output to fetch more output, task_cancel to stop. ' +
         'Sandbox is selected per command. If sandbox is omitted, the command inherits the saved tenant profile; an explicit lower value such as workspace_write still runs with that lower restriction and does not change the tenant profile. ' +
         'IMPORTANT: workspace_write and read_only run in restricted isolation (NoNewPrivs may be enabled), so sudo cannot elevate and host-level administration may fail. For sudo, /etc, systemd, Docker, or other host-wide administration, explicitly request sandbox=\"full_access\". Full Access remains subject to tenant profile, server policy, and any required approval. ' +
-        'Sandbox levels: read_only (inspect only), workspace_write (write within the permitted workspace), and full_access (broader host access; high risk). Effective permission is constrained by both the tenant profile and server policy. If the requested scope exceeds the active profile, the task may return status="awaiting_approval" and appear in the Permission/approval UI; approval is for that exact immutable task request and does not override server policy. ' +
+        'Sandbox levels: read_only (inspect only), workspace_write (write within the permitted workspace), and full_access (broader host access; high risk). Effective permission is constrained by both the tenant profile and server policy. If the requested scope exceeds the active profile, the task may return status="awaiting_approval" pending explicit approval via permission_approve or permission_deny; approval is for that exact immutable task request and does not override server policy. ' +
         'Use permission_get to inspect the current profile/limits and request explicit user confirmation in chat before calling permission_set, permission_approve, or permission_deny. ' +
         'Set network:true only when the command needs network/socket access (for example localhost HTTP checks, binding a development server, or package downloads). In workspace_write/read_only, network:false disables networking. Full Access inherently includes network capability: explicitly setting network:false is rejected, and an omitted network flag inherits the Full Access network capability subject to tenant/server policy. Network access is independently controlled by the tenant profile and server policy; when escalation is allowed but not yet authorized, the task can wait for explicit approval. ' + 'For long-running commands, set yield_ms to return promptly, retain task_id, then monitor with task_list/task_get/task_output or write_stdin. Use cwd to select the correct VPS project directory. ' +
         'Note: docker requires sandbox:"full_access" + approval:"granted" (the sandbox drops supplementary groups, so the docker group is unavailable inside it).',

@@ -64,7 +64,7 @@ export async function execCommand(tm, args, ctx) {
         exit_code: null, duration_ms: 0, truncated: false, output_limit: null,
         error: {
           code: 'session_permission_limit',
-          message: `This tenant is limited to ${profileSandbox}. Change the tenant permission settings before requesting ${sandboxRequested}.`,
+          message: `This tenant is limited to ${profileSandbox}. Update tenant permissions with permission_set before requesting ${sandboxRequested}.`,
         },
       },
     };
@@ -77,7 +77,7 @@ export async function execCommand(tm, args, ctx) {
         exit_code: null, duration_ms: 0, truncated: false, output_limit: null,
         error: {
           code: 'session_network_permission_denied',
-          message: 'Network Access is disabled for this tenant. Enable it in Tenant Permission Settings first.',
+          message: 'Network Access is disabled for this tenant. Enable it with permission_set first (after user confirmation).',
         },
       },
     };

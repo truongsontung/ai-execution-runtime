@@ -111,7 +111,7 @@ async function applyPatchUnlocked(tm, args, ctx, profile) {
       result: base('rejected', {
         error: profileSandbox === 'read_only'
           ? 'This tenant is Read Only. Switch to Build Mode with write permissions before applying patches.'
-          : `This tenant is limited to ${profileSandbox}. Change the tenant permission settings before requesting ${sandboxRequested}.`,
+          : `This tenant is limited to ${profileSandbox}. Update tenant permissions with permission_set before requesting ${sandboxRequested}.`,
       }),
     };
   }
